@@ -8,6 +8,7 @@ access to someone's account have no business sharing a process.
 
     python3 scripts/render.py --avatar me.jpg --value 83
     python3 scripts/render.py --avatar me.jpg --value 83 --shape heart --palette ice
+    python3 scripts/render.py --avatar faces/ --value 83   # face set: one picture per band
     python3 scripts/render.py --list       # shapes, palettes, placements + numbers
 
 Prints the absolute path of the finished PNG to stdout.
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -442,6 +444,75 @@ def validate(shape: str, palette: str, place: str) -> None:
                          f"not in {place!r}")
 
 
+# --------------------------------------------------------------------------
+# Face sets: a different picture for each band of the scale
+# --------------------------------------------------------------------------
+# A face set is a DIRECTORY of images whose file name ends in a number:
+#
+#     faces/  face-100.png  face-80.png  face-60.png  face-40.png  face-20.png
+#
+# The number is the VALUE THE PICTURE STANDS FOR, and the picture covers the
+# band from its own number down to the next number present in the set. With
+# the five files above, face-80 runs from 61 to 80 and face-100 from 81 to 100.
+# Outside the outermost numbers the nearest picture is kept: a set that stops
+# at 20 still renders a 3, a set that stops at 90 still renders a 100.
+#
+# The number is read as a LABEL and not as a lower bound on purpose. Everybody
+# names the healthy face `face-100` - that is what the production set this
+# skill came out of does. Under a lower-bound reading that file would be shown
+# for exactly one value out of 101 and the best face would look broken.
+#
+# Any count of files works - two, three, ten: the bands are read off whatever
+# is actually in the directory, nothing about "five faces" is hard-coded.
+#
+# The picture changes in STEPS while the digit and the fill stay continuous: 63
+# is the face of the 80 band with 63 on the plate and the field filled to 63%.
+# The band is chosen from the SAME value that goes on the plate - otherwise a
+# health of 80.4 would print 80 next to the face of the 100 band and the image
+# would contradict itself.
+FACE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+FACE_NUMBER = re.compile(r"(\d{1,3})$")
+
+
+def face_set(folder: Path) -> list[tuple[int, Path]]:
+    """Bands found in a directory, lowest label first."""
+    found: dict[int, Path] = {}
+    for path in sorted(folder.iterdir()):
+        if path.suffix.lower() not in FACE_SUFFIXES:
+            continue
+        match = FACE_NUMBER.search(path.stem)
+        if match and 0 <= int(match.group(1)) <= 100:
+            found.setdefault(int(match.group(1)), path)
+    if not found:
+        raise SystemExit(
+            f"no face set in {folder}: expected image files whose name ends in "
+            f"the value they stand for - face-100.png, face-80.png, face-20.png "
+            f"and so on ({', '.join(FACE_SUFFIXES)})")
+    return sorted(found.items())
+
+
+def face_for(bands: list[tuple[int, Path]], value: int) -> Path:
+    """The picture for a value: the lowest label that still covers it."""
+    for label, path in bands:
+        if value <= label:
+            return path
+    return bands[-1][1]
+
+
+def source_for(avatar: Path, value: int) -> Path:
+    """What to draw on: a file is taken as given, a directory as a face set."""
+    if not avatar.is_dir():
+        return avatar
+    bands = face_set(avatar)
+    chosen = face_for(bands, value)
+    print(f"face set: {len(bands)} bands in {avatar}, value {value} -> "
+          f"{chosen.name}", file=sys.stderr)
+    return chosen
+
+
+# --------------------------------------------------------------------------
+# Compositing
+# --------------------------------------------------------------------------
 def square(img: Image.Image) -> Image.Image:
     """Centre square with a side that is a multiple of the indicator grid.
 
@@ -460,7 +531,7 @@ def square(img: Image.Image) -> Image.Image:
 def render(avatar: Path, value: int, out: Path, shape: str = "cross",
            palette: str = "medkit", place: str | None = None,
            digit: bool = True) -> Path:
-    img = square(Image.open(avatar).convert("RGB"))
+    img = square(Image.open(source_for(avatar, value)).convert("RGB"))
     side = img.size[0]
     if side < MIN_SIDE:
         print(f"warning: side is {side} px, the digit already falls apart at "
@@ -543,7 +614,10 @@ def print_advice() -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(
         description="A 0-100 indicator over an avatar. Prints the path to the PNG.")
-    ap.add_argument("--avatar", type=Path, help="source image (PNG/JPG)")
+    ap.add_argument("--avatar", type=Path,
+                    help="source image (PNG/JPG), or a DIRECTORY holding a face "
+                         "set - face-100.png, face-80.png, ... - out of which "
+                         "the band matching --value is picked")
     ap.add_argument("--value", type=int, help="value 0-100")
     ap.add_argument("--shape", default=DEFAULTS["shape"], choices=SHAPES)
     ap.add_argument("--palette", default=DEFAULTS["palette"], choices=list(PALETTES))
@@ -580,9 +654,9 @@ def main() -> None:
         return
 
     if not args.avatar:
-        ap.error("--avatar path-to-image is required")
+        ap.error("--avatar path-to-image-or-face-set-directory is required")
     if not args.avatar.exists():
-        raise SystemExit(f"no such file: {args.avatar}")
+        raise SystemExit(f"no such file or directory: {args.avatar}")
     out = args.out or args.avatar.with_name(f"{args.avatar.stem}-hp{value}.png")
     print(render(args.avatar, value, out, args.shape, args.palette,
                  args.place, not args.no_digit))
