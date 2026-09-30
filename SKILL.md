@@ -1,194 +1,146 @@
 ---
 name: tg-avatar-healthbar
-description: Индикатор 0-100 поверх аватара Telegram - аптечка, сердце, полоса или кольцо с числом под знаком. Нужен, когда человек хочет, чтобы его собственный показатель (здоровье, заряд, прогресс цели, остаток бюджета - что угодно числовое) был виден прямо на аватарке. Рисует render.py (Pillow, без сети и без ключей), ставит фото publish.py (telethon, ключи только у владельца). ОБЯЗАТЕЛЬНЫЙ порядок работы - сперва показать человеку лист палеток assets/palettes.png, потом рекомендации числами (`render.py --advise`), потом дождаться явного выбора, и только потом собирать и ставить. Ничего не ставить без слова человека. Триггеры - "индикатор на аватаре", "хп-бар на аву", "healthbar на аватарку", "шкала здоровья в телеге", "аватар с прогрессом", "tg-avatar-healthbar".
+description: Draws a pixel 0-100 indicator (medkit, heart, bar or ring) over an avatar image and, optionally, sets the result as the Telegram profile photo. Use when someone wants a number they track - health, energy, goal progress, budget left, anything 0-100 - to be visible on their own avatar, or when they mention a healthbar, HP bar, status ring or progress indicator on a profile picture.
 ---
 
-# tg-avatar-healthbar
+# Telegram avatar healthbar
 
-Индикатор 0-100 поверх аватара Telegram: красная плашка-аптечка с белым крестом,
-под ней число. Убывает поле, знак цел всегда. Кроме аптечки есть сердце, полоса
-и кольцо, палеток семь.
+A 0-100 indicator drawn over an avatar: a red medkit plate with a white cross
+and the number underneath. The field drains, the sign always stays whole. There
+are four shapes, seven palettes and four placements.
 
-![пример](assets/example.png)
+![example](assets/example.png)
 
-## СНАЧАЛА - ПРО ДОСТУП К АККАУНТУ. Читать до установки
+## Account access - read this before installing anything
 
-Этот скилл в конце просит доступ к **чужому Telegram-аккаунту**. Прежде чем
-что-то ставить и кого-то о чём-то просить, скажи человеку вслух:
+The last step of this skill asks for access to **someone else's Telegram
+account**. Say this out loud to the person before you install anything or ask
+them for anything:
 
-- `api_id`, `api_hash` и **строка сессии живут ТОЛЬКО у владельца**: на его машине,
-  в его файле с правами `600`. Никуда не отправляются, ни в какой чат не
-  пересылаются, в репозиторий не коммитятся;
-- **строка сессии - это полный доступ к переписке.** Не «доступ к аватарке»: с ней
-  читают личные чаты, пишут от имени владельца, забирают вторую сессию. Её утечка
-  равносильна угону аккаунта. Если человек прислал её тебе в чат - она
-  скомпрометирована, её нужно отозвать в Telegram (Настройки - Устройства -
-  Завершить все другие сеансы) и сделать новую;
-- `.gitignore` в репозитории закрывает `*.session`, `session_string`, `.env`,
-  `credentials*`. Не убирай эти строки и не коммить файлы поверх них;
-- **смена фото профиля - действие ОТ ЛИЦА владельца.** Ключ `--replace` УДАЛЯЕТ
-  прошлое поставленное этим скиллом фото из галереи профиля - безвозвратно.
-  Первый раз запускать без `--replace`;
-- рисование и публикация специально разведены по разным файлам: `render.py` не
-  знает ни одного ключа и не ходит в сеть, `publish.py` знает ключи, но не умеет
-  рисовать. Картинку можно собрать, посмотреть и выбросить, ни разу не коснувшись
-  аккаунта.
+- `api_id`, `api_hash` and the session string **live only on the owner's
+  machine**, in a file with mode `600`. They are never sent anywhere, never
+  forwarded to a chat, never committed.
+- **The session string is full access to their messages.** Not "access to the
+  avatar": with it one reads private chats, writes as the owner, mints another
+  session. Leaking it is equivalent to losing the account. If the person pasted
+  it into a chat with you, it is compromised: they must revoke it in Telegram
+  (Settings - Devices - Terminate all other sessions) and issue a new one.
+- **`--replace` deletes** the previous photo this skill set, irreversibly. Run
+  the first publish without it.
+- Rendering and publishing are split across two files on purpose:
+  `scripts/render.py` knows no credentials and never touches the network,
+  `scripts/publish.py` knows the credentials but cannot draw.
 
-Если человек не готов заводить строку сессии - это нормально: `render.py` работает
-сам по себе, готовый PNG человек поставит руками через клиент Telegram за десять
-секунд. Публикация нужна только для автоматического обновления по расписанию.
+If the person does not want a session string, that is fine: `scripts/render.py`
+works on its own and they can set the finished PNG by hand in any Telegram
+client in ten seconds. Publishing only exists for updating on a schedule.
 
-## Установка
+Full setup, credential storage and scheduling: [reference/telegram-setup.md](reference/telegram-setup.md).
+
+## Setup
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt   # Pillow всегда, telethon только для публикации
+pip install -r requirements.txt   # Pillow always, telethon only for publishing
 ```
 
-Проверка, что всё на месте: `python3 render.py --list` печатает таблицы.
+Check it landed: `python3 scripts/render.py --list` prints the tables.
 
-## Обязательный порядок работы. Не сокращать
+## Workflow
 
-Порядок не про вежливость: каждый шаг закрывает решение, которое иначе агент
-примет за человека и промахнётся.
+Copy this checklist and tick it off. Every step closes a decision that is the
+person's to make, not yours.
 
-### Шаг 1. Показать лист палеток - ОБЯЗАТЕЛЬНО
-
-Первым делом отправь человеку картинкой:
-
-- `assets/palettes.png` - все семь палеток рядом, одно значение, один фон;
-- `assets/shapes.png` - четыре шкалы: аптечка, сердце, полоса, кольцо;
-- `assets/placements.png` - четыре расположения;
-- `assets/sizes.png` - как это выглядит на реальных размерах Telegram.
-
-Показывать листом, а не по одному файлу: человек выбирает глазами, сравнивая
-рядом. Описывать словами вместо картинки - нарушение порядка.
-
-Листы пересобираются кодом: `python3 make_assets.py`.
-
-### Шаг 2. Рекомендации ЧИСЛАМИ, а не прилагательными
-
-Запусти и покажи вывод:
-
-```bash
-python3 render.py --advise   # что выживает на размерах Telegram
-python3 render.py --list     # контраст палеток и запас до края круга
+```
+- [ ] Step 1: send the comparison sheets as images
+- [ ] Step 2: show the numbers from --advise and --list
+- [ ] Step 3: get an explicit choice of shape, palette, placement, source
+- [ ] Step 4: build the image and show it
+- [ ] Step 5: publish, only after a separate yes
 ```
 
-Опорные числа, которые надо назвать (они считаются из констант, не из головы):
+### Step 1: send the sheets
 
-| размер аватара | где это | штрих цифры | что читается |
-|---|---|---|---|
-| 176 px | список чатов | 2.32 px | всё, включая число |
-| 152 px | сторис | 2.0 px | всё, включая число |
-| 116 px | уведомление | 1.53 px | число на пределе, форма и уровень надёжны |
-| 88 px | самый мелкий | 1.16 px | число не читается, работают форма и уровень |
+Send these as images, not as prose:
 
-Отсюда три рекомендации, каждая с причиной:
+- `assets/palettes.png` - all seven palettes side by side, one value, one background
+- `assets/shapes.png` - medkit, heart, bar, ring
+- `assets/placements.png` - the four placements
+- `assets/sizes.png` - how it looks at real Telegram sizes
 
-1. **Формат.** Квадрат, сторона кратна 64 (сетка индикатора), не меньше 256 px,
-   лучше 1024 и больше. Кратность - чтобы клетки были одинаковой ширины и знак не
-   вышел кривым; исходник просто приводится к ближайшей кратной стороне (1254 ->
-   1216, потеря 3%).
-2. **Размер знака.** Плашка занимает 15 клеток из 64, это 23% стороны: на 88 px
-   она 20.6 px, крест 4.1 px - видно. Число на том же размере имеет штрих 1.16 px
-   при пороге читаемости 2.0 px, то есть его там нет. Поэтому значение кодируется
-   ДВАЖДЫ: формой и уровнем заливки для узнавания издали, числом для точности
-   вблизи.
-3. **Расположение.** Всё нарисованное обязано лечь внутрь 95% вписанного круга -
-   Telegram режет аватар в круг везде, кроме экрана профиля. Утверждённое
-   положение `bottom-left` использует этот запас до края: 29.81 клетки из 30.4,
-   свободно 0.59. Дальше от центра сдвинуть нельзя - угол уедет под обрез.
-4. **Контраст.** Порог 3:1 по трём парам сразу: full/empty (виден ли уровень),
-   mark/full и mark/empty (виден ли знак; он лежит и на полной, и на истраченной
-   части). Числа - в `--list`. У утверждённой `medkit` пара full/empty равна 1.74,
-   то есть уровень там различается оттенком, а не светлотой; если человеку нужна
-   строгость - рядом лежит `medkit-hi` с тем же красным и 3.3.
+Send them as sheets, not one file at a time: the person picks by eye, comparing
+things that sit next to each other. Describing the options in words instead of
+showing them is a failed step.
 
-### Шаг 3. Человек выбирает и утверждает
+Rebuild the sheets with `python3 scripts/make_assets.py`.
 
-Спроси явно и дождись ответа:
+### Step 2: give numbers, not adjectives
 
-- шкала: `cross` / `heart` / `bar` / `ring`;
-- палетка: одна из семи;
-- расположение: `bottom-left` (утверждённое) / `bottom-right` / `bottom-center` /
-  `top-left`;
-- нужно ли число (`--no-digit` убирает);
-- откуда брать значение 0-100 и как часто обновлять.
-
-**Ничего не собирать и тем более не ставить, пока человек не сказал.** Если он
-сомневается - собери ему персональный лист на ЕГО картинке (примеры ниже) и покажи
-снова. Показ вместо решения за человека - и есть смысл шага.
-
-### Шаг 4. Сборка
+Run both and show the output:
 
 ```bash
-python3 render.py --avatar ~/photo.jpg --value 83 \
+python3 scripts/render.py --advise   # what survives at real Telegram sizes
+python3 scripts/render.py --list     # palette contrast and margin to the circle edge
+```
+
+The three recommendations that follow from those numbers, each with its reason:
+
+1. **Format.** A square, side a multiple of 64, at least 256 px, ideally 1024 or
+   more. The multiple keeps the grid cells equal so the sign is not crooked; the
+   source is simply resized to the nearest multiple (1254 -> 1216, 3% lost).
+2. **Sign size.** The value is encoded **twice**: by the shape and the fill level
+   for recognition from afar, by the number for precision up close. At 88 px the
+   digit stroke is 1.16 px against a 2.0 px readability threshold, so the number
+   is not there - the shape and the level are.
+3. **Placement.** Everything drawn must fit inside 95% of the inscribed circle,
+   because Telegram crops avatars to a circle everywhere except the profile
+   screen. The approved `bottom-left` uses 29.81 cells of the 30.4 available.
+
+### Step 3: the person chooses
+
+Ask explicitly and wait for an answer:
+
+- shape: `cross` / `heart` / `bar` / `ring`
+- palette: one of the seven
+- placement: `bottom-left` (approved) / `bottom-right` / `bottom-center` / `top-left`
+- number or not (`--no-digit` removes it)
+- where the 0-100 value comes from and how often it updates
+
+**Build nothing, and publish nothing at all, until the person has said so.** If
+they hesitate, render the options on *their* picture and show them again.
+
+### Step 4: build
+
+```bash
+python3 scripts/render.py --avatar ~/photo.jpg --value 83 \
   --shape cross --palette medkit --place bottom-left --out ~/avatar-83.png
 ```
 
-Печатает абсолютный путь. Покажи результат человеку до публикации.
+Prints the absolute path. Show the result to the person before publishing.
 
-### Шаг 5. Публикация - только после отдельного «да»
-
-Публикация - последний шаг и отдельное разрешение. Первый раз без `--replace`:
+### Step 5: publish, after a separate yes
 
 ```bash
-python3 publish.py --photo ~/avatar-83.png            # спросит подтверждение
-python3 publish.py --photo ~/avatar-83.png --replace  # заменит прошлое наше фото
+python3 scripts/publish.py --photo ~/avatar-83.png            # asks for confirmation
+python3 scripts/publish.py --photo ~/avatar-83.png --replace  # replaces our previous photo
 ```
 
-## Персональный лист на картинке человека
+## Reference
 
-Когда человек хочет видеть варианты на своём лице, а не на синтетическом фоне:
-
-```bash
-for p in medkit medkit-hi emerald amber ice violet mono; do
-  python3 render.py --avatar ~/photo.jpg --value 65 --palette $p --out /tmp/p-$p.png
-done
-```
-
-Дальше собери их в один лист (`make_assets.py`, функция `sheet`) и отправь одним
-изображением. Смысл тот же: сравнение рядом, а не по одному.
-
-## Откуда брать значение
-
-Скилл рисует число, которое ему дали. Источник - выбор человека:
-
-- вручную: `--value 83`;
-- из файла: одна строка с числом, `--value $(cat ~/health)`;
-- из своего скрипта: любой счётчик, который умеет напечатать 0-100;
-- по расписанию: обёртка вокруг `render.py` + `publish.py --replace` в cron или
-  launchd. Таймаут в `publish.py` уже стоит - без него telethon умеет висеть
-  на переподключении часами и блокировать следующий прогон.
-
-Шкала 0-100, а не 0-9, намеренно: у сжатой шкалы 100 и 90 сливаются в одну цифру,
-а верхнее значение занимает большую часть дней и перестаёт что-либо сообщать.
-
-## Файлы
-
-| файл | что делает |
+| Path | What it is |
 |---|---|
-| `render.py` | рендер. Pillow, без сети, без ключей. `--list`, `--advise`, `--overlay-only` |
-| `publish.py` | смена фото профиля. telethon, ключи только у владельца |
-| `make_assets.py` | пересобирает всё содержимое `assets/` кодом |
-| `assets/palettes.png` | лист палеток - первый экран разговора |
-| `assets/shapes.png`, `placements.png`, `values.png`, `sizes.png` | остальные листы сравнения |
-| `assets/scales/` | 28 готовых шкал: каждая форма в каждой палетке, прозрачный слой 1024 |
-| `assets/manifest.json` | те же числа машиночитаемо: контраст, геометрия, размеры |
+| `scripts/render.py` | renderer. Pillow, no network, no credentials. `--list`, `--advise`, `--overlay-only` |
+| `scripts/publish.py` | profile photo change. telethon, credentials stay with the owner |
+| `scripts/make_assets.py` | rebuilds everything under `assets/` from code |
+| `assets/palettes.png` | the palette sheet - the first screen of the conversation |
+| `assets/scales/` | 28 ready-made scales: every shape in every palette, transparent 1024 layer |
+| `assets/manifest.json` | the same numbers machine-readable: contrast, geometry, sizes |
 
-## Решения, которые закрыты фактом. Не переизобретать
+**Where the value comes from:** the skill draws the number it is given. Pass it
+with `--value 83`, or from a file with `--value $(cat ~/health)`, or from any
+script that can print 0-100. For scheduled updates see
+[reference/telegram-setup.md](reference/telegram-setup.md).
 
-- **Убывает поле, знак цел.** Заполнять сам знак пробовали: белый крест на светлом
-  портрете при низких значениях исчезает, и индикатор перестаёт читаться там, где
-  он важнее всего.
-- **Контур ровный.** Рукописный в несколько проходов на мелком размере слипается
-  в чёрную массу.
-- **Цифры - собственные глифы 5x7, только прямые углы.** Шрифт PressStart2P
-  выброшен после факта: у него различия цифр сделаны скошенными углами, и 83
-  читалось как 93 в полном размере, без всякого уменьшения.
-- **У цифры замкнутая чёрная обводка.** Без неё на светлых участках портрета
-  контраст падает до 1.68:1 - цифра теряется не геометрически, а по контрасту.
-- **Зазор между знаками - 2 клетки.** При одной обводки соседних цифр слипаются.
-- **`DIGIT_SCALE = 76`** - самая крупная клетка глифа, при которой трёхзначное 100
-  целиком влезает в 95% круга.
+**Why it looks the way it does** - the measurements behind the grid, the custom
+digit glyphs, the contrast thresholds and the decisions that are closed by fact
+and must not be reinvented: [reference/design-notes.md](reference/design-notes.md).
