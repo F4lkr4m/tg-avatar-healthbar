@@ -1,0 +1,229 @@
+{
+  "shapes": {
+    "cross": [
+      "bottom-left",
+      "bottom-right",
+      "bottom-center",
+      "top-left"
+    ],
+    "heart": [
+      "bottom-left",
+      "bottom-right",
+      "bottom-center",
+      "top-left"
+    ],
+    "bar": [
+      "bottom-center"
+    ],
+    "ring": [
+      "bottom-center"
+    ]
+  },
+  "palettes": {
+    "medkit": {
+      "ink": "#090b0c",
+      "full": "#f12829",
+      "empty": "#53585a",
+      "mark": "#f4f4ed",
+      "contrast": {
+        "full/empty": 1.74,
+        "mark/full": 3.75,
+        "mark/empty": 6.53
+      }
+    },
+    "medkit-hi": {
+      "ink": "#090b0c",
+      "full": "#f12829",
+      "empty": "#2b2e30",
+      "mark": "#f4f4ed",
+      "contrast": {
+        "full/empty": 3.3,
+        "mark/full": 3.75,
+        "mark/empty": 12.37
+      }
+    },
+    "emerald": {
+      "ink": "#04120a",
+      "full": "#19a05e",
+      "empty": "#13291d",
+      "mark": "#f2fff7",
+      "contrast": {
+        "full/empty": 4.57,
+        "mark/full": 3.28,
+        "mark/empty": 14.99
+      }
+    },
+    "amber": {
+      "ink": "#140d02",
+      "full": "#c47404",
+      "empty": "#2e2410",
+      "mark": "#fff6e6",
+      "contrast": {
+        "full/empty": 4.25,
+        "mark/full": 3.35,
+        "mark/empty": 14.23
+      }
+    },
+    "ice": {
+      "ink": "#050d12",
+      "full": "#1f86d6",
+      "empty": "#162836",
+      "mark": "#f4fbff",
+      "contrast": {
+        "full/empty": 3.91,
+        "mark/full": 3.69,
+        "mark/empty": 14.44
+      }
+    },
+    "violet": {
+      "ink": "#0c0714",
+      "full": "#7b4fe0",
+      "empty": "#231c38",
+      "mark": "#f7f2ff",
+      "contrast": {
+        "full/empty": 3.12,
+        "mark/full": 4.73,
+        "mark/empty": 14.75
+      }
+    },
+    "mono": {
+      "ink": "#000000",
+      "full": "#f2f2ec",
+      "empty": "#82827c",
+      "mark": "#0a0a0a",
+      "outline": "#f2f2ec",
+      "contrast": {
+        "full/empty": 3.44,
+        "mark/full": 17.62,
+        "mark/empty": 5.12
+      }
+    }
+  },
+  "placements": {
+    "bottom-left": [
+      -14,
+      -8
+    ],
+    "bottom-right": [
+      13,
+      -8
+    ],
+    "bottom-center": [
+      0,
+      -4
+    ],
+    "top-left": [
+      -14,
+      -18
+    ]
+  },
+  "geometry": {
+    "cross/bottom-left": {
+      "worst_radius_cells": 29.81,
+      "limit_cells": 30.4,
+      "margin_cells": 0.59,
+      "fits": true
+    },
+    "cross/bottom-right": {
+      "worst_radius_cells": 29.81,
+      "limit_cells": 30.4,
+      "margin_cells": 0.59,
+      "fits": true
+    },
+    "cross/bottom-center": {
+      "worst_radius_cells": 25.51,
+      "limit_cells": 30.4,
+      "margin_cells": 4.89,
+      "fits": true
+    },
+    "cross/top-left": {
+      "worst_radius_cells": 24.37,
+      "limit_cells": 30.4,
+      "margin_cells": 6.03,
+      "fits": true
+    },
+    "heart/bottom-left": {
+      "worst_radius_cells": 29.81,
+      "limit_cells": 30.4,
+      "margin_cells": 0.59,
+      "fits": true
+    },
+    "heart/bottom-right": {
+      "worst_radius_cells": 29.81,
+      "limit_cells": 30.4,
+      "margin_cells": 0.59,
+      "fits": true
+    },
+    "heart/bottom-center": {
+      "worst_radius_cells": 25.51,
+      "limit_cells": 30.4,
+      "margin_cells": 4.89,
+      "fits": true
+    },
+    "heart/top-left": {
+      "worst_radius_cells": 24.37,
+      "limit_cells": 30.4,
+      "margin_cells": 6.03,
+      "fits": true
+    },
+    "bar/bottom-center": {
+      "worst_radius_cells": 27.21,
+      "limit_cells": 30.4,
+      "margin_cells": 3.19,
+      "fits": true
+    },
+    "ring/bottom-center": {
+      "worst_radius_cells": 26.27,
+      "limit_cells": 30.4,
+      "margin_cells": 4.13,
+      "fits": true
+    }
+  },
+  "telegram_sizes_px": {
+    "176": {
+      "where": "список чатов",
+      "side_px": 176,
+      "plate_px": 41.2,
+      "cross_stroke_px": 8.2,
+      "fill_row_px": 2.75,
+      "ring_band_px": 4.6,
+      "digit_stroke_px": 2.32,
+      "digit_height_px": 16.2,
+      "number_width_px": 44.0
+    },
+    "152": {
+      "where": "сторис",
+      "side_px": 152,
+      "plate_px": 35.6,
+      "cross_stroke_px": 7.1,
+      "fill_row_px": 2.38,
+      "ring_band_px": 4.0,
+      "digit_stroke_px": 2.0,
+      "digit_height_px": 14.0,
+      "number_width_px": 38.0
+    },
+    "116": {
+      "where": "уведомление",
+      "side_px": 116,
+      "plate_px": 27.2,
+      "cross_stroke_px": 5.4,
+      "fill_row_px": 1.81,
+      "ring_band_px": 3.0,
+      "digit_stroke_px": 1.53,
+      "digit_height_px": 10.7,
+      "number_width_px": 29.0
+    },
+    "88": {
+      "where": "самый мелкий из встречающихся",
+      "side_px": 88,
+      "plate_px": 20.6,
+      "cross_stroke_px": 4.1,
+      "fill_row_px": 1.38,
+      "ring_band_px": 2.3,
+      "digit_stroke_px": 1.16,
+      "digit_height_px": 8.1,
+      "number_width_px": 22.0
+    }
+  },
+  "readable_stroke_px": 2.0
+}

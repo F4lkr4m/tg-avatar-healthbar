@@ -1,0 +1,24 @@
+# СЕКРЕТЫ. Не удалять эти строки и не добавлять такие файлы через git add -f.
+# Строка сессии Telegram = полный доступ к переписке владельца.
+*.session
+*.session-journal
+session_string
+session_string*
+.env
+.env.*
+credentials*
+*.secret
+
+# окружение и мусор
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# личные картинки: исходные аватары и собранные кадры в репозиторий не кладём
+out/
+tmp/
+*-hp[0-9].png
+*-hp[0-9][0-9].png
+*-hp[0-9][0-9][0-9].png
