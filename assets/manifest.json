@@ -181,7 +181,7 @@
   },
   "telegram_sizes_px": {
     "176": {
-      "where": "список чатов",
+      "where": "chat list",
       "side_px": 176,
       "plate_px": 41.2,
       "cross_stroke_px": 8.2,
@@ -192,7 +192,7 @@
       "number_width_px": 44.0
     },
     "152": {
-      "where": "сторис",
+      "where": "stories",
       "side_px": 152,
       "plate_px": 35.6,
       "cross_stroke_px": 7.1,
@@ -203,7 +203,7 @@
       "number_width_px": 38.0
     },
     "116": {
-      "where": "уведомление",
+      "where": "notification",
       "side_px": 116,
       "plate_px": 27.2,
       "cross_stroke_px": 5.4,
@@ -214,7 +214,7 @@
       "number_width_px": 29.0
     },
     "88": {
-      "where": "самый мелкий из встречающихся",
+      "where": "smallest in the wild",
       "side_px": 88,
       "plate_px": 20.6,
       "cross_stroke_px": 4.1,

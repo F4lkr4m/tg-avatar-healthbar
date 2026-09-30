@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Собирает всё содержимое assets/ кодом. Руками там не нарисовано ничего.
+"""Builds everything under assets/ from code. Nothing there is drawn by hand.
 
-    python3 make_assets.py            # пересобрать assets/ целиком
+    python3 scripts/make_assets.py        # rebuild assets/ from scratch
 
-Делает:
-  assets/palettes.png        - ЛИСТ ПАЛЕТОК: все палетки рядом, с числами контраста.
-                               Это обязательный первый экран разговора с человеком.
-  assets/shapes.png          - лист шкал: аптечка, сердце, полоса, кольцо.
-  assets/placements.png      - лист расположений с запасом до края круга.
-  assets/values.png          - одна шкала на значениях 0, 20, 41, 65, 83, 100.
-  assets/sizes.png           - реальные размеры Telegram: 176, 152, 116, 88 px.
-  assets/example.png         - картинка для README.
-  assets/demo-canvas.png     - синтетический фон-мишень (светлая и тёмная половины).
-  assets/scales/*.png        - ГОТОВЫЕ ШКАЛЫ: прозрачные слои 1024x1024,
-                               каждая шкала в каждой палетке, значение 100.
+Produces:
+  assets/palettes.png        - PALETTE SHEET: every palette side by side with
+                               contrast numbers. This is the mandatory first
+                               screen of the conversation with a person.
+  assets/shapes.png          - shape sheet: medkit, heart, bar, ring.
+  assets/placements.png      - placement sheet with the margin to the circle.
+  assets/values.png          - one shape at values 0, 20, 41, 65, 83, 100.
+  assets/sizes.png           - real Telegram sizes: 176, 152, 116, 88 px.
+  assets/example.png         - the hero image for README.md.
+  assets/demo-canvas.png     - synthetic target background (light and dark half).
+  assets/scales/*.png        - READY-MADE SCALES: transparent 1024x1024 layers,
+                               every shape in every palette, value 100.
 """
 
 from __future__ import annotations
@@ -28,9 +29,9 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import render as R
 
 HERE = Path(__file__).resolve().parent
-ASSETS = HERE / "assets"
+ASSETS = HERE.parent / "assets"
 
-# Реальные размеры аватара в Telegram - один источник, render.TG_SIZES.
+# Real Telegram avatar sizes - one source of truth, render.TG_SIZES.
 TG_SIZES = tuple(R.TG_SIZES)
 
 BG = "#14161a"
@@ -57,22 +58,23 @@ def font(size: int) -> ImageFont.ImageFont:
 
 
 # --------------------------------------------------------------------------
-# Синтетический фон
+# Synthetic background
 # --------------------------------------------------------------------------
 def demo_canvas(side: int = 1024, seed: int = 7) -> Image.Image:
-    """Фон-мишень: тёмная половина и светлая половина в одном кадре.
+    """Target background: a dark half and a light half in one frame.
 
-    Индикатор обязан читаться на обеих. Настоящего портрета в репозитории нет
-    намеренно: чужие лица и чужие права в публичный репозиторий не кладут.
-    Диапазон специально широкий - от 12 до 246 по яркости: именно на светлом
-    участке цифра без обводки и падала до 1.68:1.
+    The indicator has to read on both. There is deliberately no real portrait
+    in the repository: other people's faces and other people's rights do not
+    belong in a public repo. The range is wide on purpose - brightness from 12
+    to 246: it was exactly on the light part that an unoutlined digit dropped
+    to 1.68:1.
     """
     rnd = random.Random(seed)
     img = Image.new("RGB", (side, side))
     px = img.load()
     for y in range(side):
         for x in range(side):
-            # диагональ: левый низ тёмный, правый верх светлый
+            # diagonal: bottom left dark, top right light
             t = 0.62 * (x / side) + 0.38 * (1 - y / side)
             t = min(1.0, max(0.0, (t - 0.12) / 0.76))
             px[x, y] = (int(12 + 234 * t),
@@ -91,7 +93,7 @@ def demo_canvas(side: int = 1024, seed: int = 7) -> Image.Image:
 
 
 def circle(img: Image.Image) -> Image.Image:
-    """Как Telegram: аватар обрезан в круг везде, кроме экрана профиля."""
+    """Like Telegram: the avatar is cropped to a circle everywhere but profile."""
     side = img.size[0]
     mask = Image.new("L", (side * 4, side * 4), 0)
     ImageDraw.Draw(mask).ellipse((0, 0, side * 4 - 1, side * 4 - 1), fill=255)
@@ -110,10 +112,10 @@ def preview(value: int, shape: str, palette: str, place: str | None,
 
 
 # --------------------------------------------------------------------------
-# Лист
+# Sheet
 # --------------------------------------------------------------------------
 def wrap(text: str, f: ImageFont.ImageFont, width: int, d: ImageDraw.ImageDraw) -> list[str]:
-    """Перенос по словам: подпись обязана лечь в ширину плитки, а не в соседа."""
+    """Word wrap: a caption must fit its own tile, not spill into the neighbour."""
     lines: list[str] = []
     line = ""
     for word in text.split():
@@ -130,7 +132,7 @@ def wrap(text: str, f: ImageFont.ImageFont, width: int, d: ImageDraw.ImageDraw) 
 
 def sheet(tiles: list[tuple[Image.Image, str, str]], cols: int, title: str,
           footer: str, tile: int = 320, pad: int = 26) -> Image.Image:
-    """Контактный лист: плитки в сетке, у каждой заголовок и строка чисел."""
+    """Contact sheet: tiles in a grid, each with a heading and a line of numbers."""
     f_title, f_name, f_num = font(36), font(24), font(18)
     head, cap, lead = 96, 34, 23
     probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
@@ -165,7 +167,7 @@ def save(img: Image.Image, name: str) -> Path:
 
 
 # --------------------------------------------------------------------------
-# Листы
+# Sheets
 # --------------------------------------------------------------------------
 def palettes_sheet() -> None:
     tiles = []
@@ -175,29 +177,29 @@ def palettes_sheet() -> None:
                 f"  mark/empty {c['mark/empty']}")
         low = [k for k, v in c.items() if v < 3.0]
         if low:
-            nums += f"  | ниже 3:1: {', '.join(low)}"
+            nums += f"  | below 3:1: {', '.join(low)}"
         tiles.append((preview(65, "cross", name, None), name, nums))
-    save(sheet(tiles, 4, "ПАЛЕТКИ - выбери глазами, значение 65 из 100",
-               "контраст по WCAG, порог для нетекстовой графики 3:1; "
-               "фон синтетический, светлая и тёмная половины в одном кадре"),
+    save(sheet(tiles, 4, "PALETTES - pick with your eyes, value 65 of 100",
+               "WCAG contrast, 3:1 threshold for non-text graphics; "
+               "synthetic background, light and dark half in one frame"),
          "palettes.png")
 
 
 def shapes_sheet() -> None:
     notes = {
-        "cross": "аптечка: убывает красное поле, крест цел всегда",
-        "heart": "сердце: та же механика, мягче по смыслу",
-        "bar": "полоса: убывает справа налево, 7 сегментов",
-        "ring": "кольцо: дуга по краю, единственная сглаженная",
+        "cross": "first-aid plate: the field drains, the cross always stays whole",
+        "heart": "same mechanics, softer in meaning",
+        "bar": "drains right to left, 7 segments",
+        "ring": "arc along the rim, the only smoothed shape",
     }
     tiles = []
     for s in R.SHAPES:
         g = R.geometry_check(s, R.resolve_place(s, None))
         tiles.append((preview(65, s, "medkit", None), s,
-                      f"{notes[s]} | запас до края круга {g['margin_cells']} клетки"))
-    save(sheet(tiles, 4, "ШКАЛЫ - значение 65 из 100, палетка medkit",
-               "сетка 64x64, одна клетка = сторона/64; всё обязано лечь "
-               "внутрь 95% вписанного круга - Telegram режет аватар в круг"),
+                      f"{notes[s]} | margin to the circle edge {g['margin_cells']} cells"))
+    save(sheet(tiles, 4, "SHAPES - value 65 of 100, palette medkit",
+               "64x64 grid, one cell = side/64; everything must fit inside 95% "
+               "of the inscribed circle - Telegram crops avatars to a circle"),
          "shapes.png")
 
 
@@ -205,41 +207,42 @@ def placements_sheet() -> None:
     tiles = []
     for p in R.PLACEMENTS:
         g = R.geometry_check("cross", p)
-        why = {"bottom-left": "утверждённое: низ, крайнее левое от центра",
-               "bottom-right": "зеркало утверждённого",
-               "bottom-center": "по центру низа, запас больше, но спорит с подбородком",
-               "top-left": "верх: не спорит с лицом, но дальше от взгляда"}[p]
+        why = {"bottom-left": "approved: bottom, furthest left from centre",
+               "bottom-right": "mirror of the approved one",
+               "bottom-center": "bottom centre, more margin, but argues with the chin",
+               "top-left": "top: does not argue with the face, but further from the eye"}[p]
         tiles.append((preview(100, "cross", "medkit", p), p,
-                      f"{why} | радиус {g['worst_radius_cells']} из {g['limit_cells']}"))
-    save(sheet(tiles, 4, "РАСПОЛОЖЕНИЯ - значение 100, самое широкое число",
-               "радиус считается по самому дальнему углу плашки и цифры; "
-               "предел 30.4 клетки это и есть 95% круга"),
+                      f"{why} | radius {g['worst_radius_cells']} of {g['limit_cells']}"))
+    save(sheet(tiles, 4, "PLACEMENTS - value 100, the widest number",
+               "the radius is measured to the furthest corner of the plate and "
+               "the digits; the 30.4 cell limit is 95% of the circle"),
          "placements.png")
 
 
 def values_sheet() -> None:
     tiles = []
     for v in (0, 20, 41, 65, 83, 100):
-        tiles.append((preview(v, "cross", "medkit", None), f"значение {v}",
-                      f"залито рядов: {math.ceil(R.PLATE_ROWS * v / 100)} "
-                      f"из {R.PLATE_ROWS}"))
-    save(sheet(tiles, 6, "ЗНАЧЕНИЯ - одна шкала во всём диапазоне",
-               "поле убывает рядами снизу вверх; на нуле красного не остаётся, "
-               "но крест цел - иначе на мелком размере не понять, что это вообще"),
+        tiles.append((preview(v, "cross", "medkit", None), f"value {v}",
+                      f"rows filled: {math.ceil(R.PLATE_ROWS * v / 100)} "
+                      f"of {R.PLATE_ROWS}"))
+    save(sheet(tiles, 6, "VALUES - one shape across the whole range",
+               "the field drains row by row bottom to top; at zero no red is "
+               "left, but the cross is whole - otherwise at a small size there "
+               "is no telling what the thing even is"),
          "values.png")
 
 
 def sizes_sheet() -> None:
-    """Главный аргумент ЧИСЛАМИ: что выживает на реальных размерах Telegram."""
+    """The main argument in NUMBERS: what survives at real Telegram sizes."""
     f_title, f_name, f_num = font(36), font(24), font(18)
     variants = [("cross / medkit", "cross", "medkit"),
                 ("cross / mono", "cross", "mono"),
                 ("ring / medkit", "ring", "medkit")]
-    title = "РЕАЛЬНЫЕ РАЗМЕРЫ TELEGRAM - физические пиксели, значение 83"
-    footer = ("176 - список чатов, 152 - сторис, 116 - уведомление, 88 - минимум. "
-              "Цифру на 88 px не спасает ни одна палетка: там работают только "
-              "форма и уровень заливки, а точное число человек видит, "
-              "когда открывает профиль.")
+    title = "REAL TELEGRAM SIZES - physical pixels, value 83"
+    footer = ("176 is the chat list, 152 stories, 116 a notification, 88 the "
+              "minimum. No palette saves the digits at 88 px: there only the "
+              "shape and the fill level work, and the exact number is what a "
+              "person sees when they open the profile.")
     pad, gap, head, label_w = 26, 30, 96, 250
     row_h = max(TG_SIZES) + 76
     probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
@@ -265,7 +268,7 @@ def sizes_sheet() -> None:
 
 
 def ready_scales() -> None:
-    """Готовые шкалы: прозрачные слои, которые можно наложить чем угодно."""
+    """Ready-made scales: transparent layers you can composite with anything."""
     out = ASSETS / "scales"
     out.mkdir(parents=True, exist_ok=True)
     made = []
@@ -275,7 +278,7 @@ def ready_scales() -> None:
             path = out / f"{shape}-{palette}-100.png"
             layer.save(path)
             made.append(path.name)
-    print(f"{out}  готовых шкал: {len(made)}")
+    print(f"{out}  ready-made scales: {len(made)}")
 
 
 def example() -> None:
