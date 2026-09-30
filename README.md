@@ -1,136 +1,175 @@
 # tg-avatar-healthbar
 
-Индикатор 0-100 поверх аватара Telegram. Красная плашка-аптечка, белый крест,
-число под плашкой. Убывает красное поле, крест цел всегда - чтобы на мелком
-размере было понятно, что это вообще такое.
+**English** | [Русский](README.ru.md)
 
-Показатель может быть любым числовым: здоровье, заряд, прогресс цели, остаток
-бюджета, процент выполненного плана.
+A 0-100 indicator drawn over a Telegram avatar. A red medkit plate, a white
+cross, the number underneath. The red field drains, the cross always stays
+whole - so that at a small size you can still tell what the thing is.
 
-![пример](assets/example.png)
+The number can mean anything: health, energy, goal progress, budget left,
+percentage of a plan done.
 
-Четыре шкалы, семь палеток, четыре расположения:
+![example](assets/example.png)
 
-![шкалы](assets/shapes.png)
-![палетки](assets/palettes.png)
+Four shapes, seven palettes, four placements:
 
-Так это выглядит на реальных размерах Telegram - числа замерены на устройстве:
+![shapes](assets/shapes.png)
+![palettes](assets/palettes.png)
 
-![размеры](assets/sizes.png)
+And here it is at real Telegram sizes, measured on a device:
 
----
+![sizes](assets/sizes.png)
 
-# БЕЗОПАСНОСТЬ. Читать до установки, а не после
+## Quick start
 
-Этот репозиторий содержит скрипт, который меняет фото профиля Telegram. Для этого
-нужен доступ к аккаунту. Прежде чем что-либо устанавливать, прочти четыре пункта.
-
-**1. Ключи живут только у тебя.** `api_id`, `api_hash` и строка сессии хранятся на
-твоей машине, в твоём файле с правами `600`. Они никуда не отправляются, ни в
-какой сервис не уходят, в репозиторий не коммитятся. Ни автор этого репозитория,
-ни агент, который тебе его настраивает, их не получает.
-
-**2. Строка сессии - это полный доступ к переписке.** Не «доступ к аватарке».
-С ней читают личные чаты, пишут от твоего имени, заводят новые сессии. Её утечка
-равносильна угону аккаунта. Никому не показывай, не вставляй в чат, не клади в
-облачную заметку. Если она где-то засветилась - немедленно отзови сессии:
-Telegram - Настройки - Устройства - Завершить все другие сеансы, и выпусти новую.
-
-**3. `.gitignore` обязан закрывать секреты.** В репозитории он уже закрывает
-`*.session`, `session_string`, `.env`, `credentials*`. Не удаляй эти строки и не
-добавляй такие файлы принудительно (`git add -f`).
-
-**4. Смена фото профиля - действие от твоего лица.** Ключ `--replace` УДАЛЯЕТ
-прошлое поставленное этим скриптом фото из галереи профиля, безвозвратно. Первый
-раз запускай без `--replace` и посмотри, что получилось.
-
-Рисование и публикация специально разведены по разным файлам:
-
-| файл | сеть | ключи |
-|---|---|---|
-| `render.py` | нет | нет |
-| `publish.py` | да | да |
-
-Картинку можно собрать, посмотреть и выбросить, ни разу не коснувшись аккаунта.
-Более того, публикация вообще не обязательна: готовый PNG ставится руками через
-любой клиент Telegram за десять секунд. Скрипт публикации нужен только тем, кто
-хочет обновлять аватар по расписанию.
-
----
-
-## Установка
-
-Нужен Python 3.10+ и Pillow. telethon - только если будешь публиковать
-автоматически.
+Python 3.10+ and Pillow. telethon only if you intend to publish automatically.
 
 ```bash
-git clone <этот репозиторий> tg-avatar-healthbar
+git clone <this repository> tg-avatar-healthbar
 cd tg-avatar-healthbar
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
+
+python3 scripts/render.py --avatar ~/photo.jpg --value 83
+# -> /Users/me/photo-hp83.png
 ```
 
-## Как пользоваться
+That is the whole thing. The PNG is yours; drag it into any Telegram client and
+you are done. Everything below is optional.
+
+## Safety - read this before publishing, not after
+
+This repository contains a script that changes a Telegram profile photo, which
+requires access to the account. Four points before you install anything.
+
+**1. The credentials stay with you.** `api_id`, `api_hash` and the session string
+live on your machine, in a file with mode `600`. They are never sent anywhere,
+never uploaded to a service, never committed. Neither the author of this
+repository nor the agent setting it up for you ever receives them.
+
+**2. The session string is full access to your messages.** Not "access to the
+avatar". With it one reads your private chats, writes as you, mints new
+sessions. Leaking it is equivalent to losing the account. Do not show it to
+anyone, do not paste it into a chat, do not put it in a cloud note. If it has
+been exposed, revoke the sessions immediately - Telegram, Settings, Devices,
+Terminate all other sessions - and issue a new one.
+
+**3. `.gitignore` must keep covering the secrets.** It already covers
+`*.session`, `session_string`, `.env` and `credentials*`. Do not delete those
+lines and do not force such files past them with `git add -f`.
+
+**4. Changing the profile photo acts as you.** The `--replace` flag DELETES the
+previous photo this script set from your profile gallery, irreversibly. Run the
+first publish without `--replace` and look at what you got.
+
+Rendering and publishing are split across two files on purpose:
+
+| File | Network | Credentials |
+|---|---|---|
+| `scripts/render.py` | no | no |
+| `scripts/publish.py` | yes | yes |
+
+An image can be built, reviewed and thrown away without ever touching the
+account. Publishing is not required at all: a finished PNG goes up by hand in
+ten seconds. The publish script exists for people who want the avatar updated on
+a schedule.
+
+Full setup: [reference/telegram-setup.md](reference/telegram-setup.md).
+
+## Usage
 
 ```bash
-# 1. посмотреть варианты и числа
-python3 render.py --list      # шкалы, палетки, контраст, запас до края круга
-python3 render.py --advise    # что выживает на реальных размерах Telegram
+# 1. see the options and the numbers behind them
+python3 scripts/render.py --list      # shapes, palettes, contrast, margin to the circle edge
+python3 scripts/render.py --advise    # what survives at real Telegram sizes
 
-# 2. собрать
-python3 render.py --avatar ~/photo.jpg --value 83
-# -> /Users/me/photo-hp83.png
+# 2. build
+python3 scripts/render.py --avatar ~/photo.jpg --value 83
 
-# с выбором стиля
-python3 render.py --avatar ~/photo.jpg --value 41 \
+# with a chosen style
+python3 scripts/render.py --avatar ~/photo.jpg --value 41 \
   --shape heart --palette ice --place bottom-right --out ~/ava.png
 
-# только прозрачный слой индикатора, наложить самому
-python3 render.py --overlay-only --shape ring --palette mono --value 65 --side 1024
+# just the transparent indicator layer, to composite yourself
+python3 scripts/render.py --overlay-only --shape ring --palette mono --value 65 --side 1024
 
-# 3. поставить (необязательно; сначала прочти раздел про безопасность)
-python3 publish.py --login                       # один раз, заводит строку сессии
-python3 publish.py --photo ~/ava.png             # спросит подтверждение
-python3 publish.py --photo ~/ava.png --replace   # заменит прошлое наше фото
+# 3. publish (optional; read the safety section first)
+python3 scripts/publish.py --login                       # once, creates the session string
+python3 scripts/publish.py --photo ~/ava.png             # asks for confirmation
+python3 scripts/publish.py --photo ~/ava.png --replace   # replaces our previous photo
 ```
 
-Расширение `.jpg` у `--out` сохраняет в JPEG - вчетверо легче PNG при том же виде.
+A `.jpg` extension on `--out` writes JPEG instead of PNG, which is an order of
+magnitude smaller at the same appearance: on a 2048 px render, 121 KB against
+2.4 MB.
 
-## Что в assets
+### Options
 
-Всё содержимое `assets/` собрано кодом (`python3 make_assets.py`), руками там не
-нарисовано ничего.
+| Flag | Values | Default |
+|---|---|---|
+| `--avatar` | path to PNG/JPG | required unless `--overlay-only` |
+| `--value` | 0-100 | required |
+| `--shape` | `cross`, `heart`, `bar`, `ring` | `cross` |
+| `--palette` | `medkit`, `medkit-hi`, `emerald`, `amber`, `ice`, `violet`, `mono` | `medkit` |
+| `--place` | `bottom-left`, `bottom-right`, `bottom-center`, `top-left` | `bottom-left`, and `bottom-center` for `bar` and `ring` |
+| `--no-digit` | flag | number is drawn |
+| `--out` | output path | next to the source, `<name>-hp<value>.png` |
+| `--overlay-only` | flag | renders the transparent layer only |
+| `--side` | canvas side for `--overlay-only` | `1024` |
+| `--list` | flag | prints shapes, palettes, contrast, geometry |
+| `--advise` | flag | prints the readability table for Telegram sizes |
+
+`bar` and `ring` accept only `bottom-center`; any other placement is an error
+with the list of valid values, not a silent fallback.
+
+## What is in assets
+
+Everything under `assets/` is generated by code (`python3 scripts/make_assets.py`).
+Nothing there is drawn by hand.
 
 - `palettes.png`, `shapes.png`, `placements.png`, `values.png`, `sizes.png` -
-  листы сравнения: варианты рядом, в одном изображении, с числами в подписи;
-- `scales/` - 28 готовых шкал, каждая форма в каждой палетке, прозрачный слой
-  1024x1024. Можно накладывать чем угодно, хоть в редакторе;
-- `manifest.json` - те же числа машиночитаемо: цвета, контраст, геометрия,
-  размеры Telegram;
-- `demo-canvas.png` - синтетический фон-мишень со светлой и тёмной половиной.
-  Настоящего портрета в репозитории нет намеренно: чужие лица и чужие права в
-  публичный репозиторий не кладут.
+  comparison sheets: the options side by side, in one image, with the numbers in
+  the caption;
+- `scales/` - 28 ready-made scales, every shape in every palette, a transparent
+  1024x1024 layer. Composite them with anything, including an image editor;
+- `manifest.json` - the same numbers machine-readable: colours, contrast,
+  geometry, Telegram sizes;
+- `demo-canvas.png` - the synthetic target background with a light and a dark
+  half. There is deliberately no real portrait in this repository: other
+  people's faces and other people's rights do not belong in a public repo.
 
-## Как это устроено
+## How it works
 
-Индикатор рисуется на логической сетке 64x64 и растягивается на сторону холста
-без сглаживания: одна клетка = сторона/64. Поэтому сторона приводится к кратной
-64 - иначе клетки выходят разной ширины и крест получается кривым.
+The indicator is drawn on a logical 64x64 grid and scaled to the canvas side
+without smoothing: one cell is `side / 64`. That is why the side is rounded to a
+multiple of 64 - otherwise the cells come out at different widths and the cross
+goes crooked.
 
-Цифры - собственные глифы 5x7, только прямые углы, никаких TTF. Шрифт
-PressStart2P был выброшен после факта: у него различия цифр сделаны скошенными
-углами, и 83 читалось как 93 в полном размере, без всякого уменьшения. Скос
-умирает первым при любом ресайзе и при беглом взгляде. У цифры замкнутая обводка:
-без неё на светлых участках портрета контраст падает до 1.68:1.
+The digits are custom 5x7 glyphs with right angles only, no TTF. PressStart2P
+was thrown out after the fact: it distinguishes digits by bevelled corners, and
+83 read as 93 at full size, with no downscaling at all. A bevel is the first
+thing to die on a resize and on a quick glance. Each digit carries a closed
+outline: without it the digit drops to 1.68:1 on the light parts of a portrait.
 
-Значение кодируется дважды. Форма знака и уровень заливки работают на всех
-размерах, вплоть до 88 px. Число читается только вблизи: его штрих на 88 px равен
-1.16 физического пикселя при пороге читаемости 2.0. Это замер, а не оценка -
-`python3 render.py --advise` печатает всю таблицу.
+The value is encoded twice. The shape of the sign and the fill level work at
+every size, down to 88 px. The number only reads up close: its stroke at 88 px
+is 1.16 physical pixels against a readability threshold of 2.0. That is a
+measurement, not an estimate - `python3 scripts/render.py --advise` prints the
+whole table.
 
-Всё нарисованное лежит внутри 95% вписанного круга: Telegram режет аватар в круг
-везде, кроме экрана профиля.
+Everything drawn fits inside 95% of the inscribed circle, because Telegram crops
+avatars to a circle everywhere except the profile screen.
 
-## Лицензия
+The full set of measurements and the decisions that are closed by fact:
+[reference/design-notes.md](reference/design-notes.md).
 
-MIT, см. `LICENSE`.
+## Using it as an agent skill
+
+The repository is also an Agent Skill: `SKILL.md` carries the frontmatter and
+the workflow an agent should follow - show the sheets, give numbers, wait for an
+explicit choice, build, and only then ask about publishing. Drop the directory
+into `~/.claude/skills/` (personal) or `.claude/skills/` (project).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
