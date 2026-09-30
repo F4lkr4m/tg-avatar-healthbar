@@ -13,6 +13,8 @@ Produces:
   assets/sizes.png           - real Telegram sizes: 176, 152, 116, 88 px.
   assets/example.png         - the hero image for README.md.
   assets/demo-canvas.png     - synthetic target background (light and dark half).
+  assets/faces.png           - FACE SHEET: the example face set, each band with
+                               the indicator drawn on it.
   assets/scales/*.png        - READY-MADE SCALES: transparent 1024x1024 layers,
                                every shape in every palette, value 100.
 """
@@ -287,6 +289,35 @@ def example() -> None:
     save(DEMO, "demo-canvas.png")
 
 
+def faces_sheet() -> None:
+    """The face set: one picture per band, each shown at its own value.
+
+    Built from assets/faces-example/ through the SAME resolver render.py uses,
+    so the sheet cannot drift from what the renderer would actually pick.
+    """
+    folder = ASSETS / "faces-example"
+    if not folder.is_dir():
+        print(f"{folder}  missing, face sheet skipped")
+        return
+    bands = R.face_set(folder)
+    tiles = []
+    for label, path in reversed(bands):
+        lower = max((other for other, _ in bands if other < label), default=None)
+        span = f"{lower + 1}-{label}" if lower is not None else f"0-{label}"
+        art = R.square(Image.open(path).convert("RGB")).resize((512, 512), Image.LANCZOS)
+        shot = Image.alpha_composite(art.convert("RGBA"),
+                                     R.overlay(512, label, "cross", "medkit", None))
+        tiles.append((circle(shot), f"face-{label}.png",
+                      f"band {span}, shown here at {label}"))
+    save(sheet(tiles, len(tiles),
+               "FACE SET - one picture per band, the number and the fill stay continuous",
+               "The file name is the value the picture stands for; it covers "
+               "everything down to the next number in the set. Any count of "
+               "files works - render.py reads the bands off the directory. "
+               "Rendered with `--avatar assets/faces-example/ --value N`."),
+         "faces.png")
+
+
 def manifest() -> None:
     data = {
         "shapes": {s: list(R.SHAPE_PLACEMENTS[s]) for s in R.SHAPES},
@@ -314,5 +345,6 @@ if __name__ == "__main__":
     values_sheet()
     sizes_sheet()
     ready_scales()
+    faces_sheet()
     example()
     manifest()
