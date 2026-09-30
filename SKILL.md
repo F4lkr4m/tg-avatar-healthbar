@@ -1,6 +1,6 @@
 ---
 name: tg-avatar-healthbar
-description: Draws a pixel 0-100 indicator (medkit, heart, bar or ring) over an avatar image and, optionally, sets the result as the Telegram profile photo. Use when someone wants a number they track - health, energy, goal progress, budget left, anything 0-100 - to be visible on their own avatar, or when they mention a healthbar, HP bar, status ring or progress indicator on a profile picture.
+description: Draws a pixel 0-100 indicator (medkit, heart, bar or ring) over an avatar image and, optionally, sets the result as the Telegram profile photo. The source can be one picture or a set of faces, one per band of the scale, so the portrait changes mood as the number drops. Use when someone wants a number they track - health, energy, goal progress, budget left, anything 0-100 - to be visible on their own avatar, when they mention a healthbar, HP bar, status ring or progress indicator on a profile picture, or when they want the avatar itself to look tired, drained or cheerful depending on that number.
 ---
 
 # Telegram avatar healthbar
@@ -55,8 +55,9 @@ person's to make, not yours.
 - [ ] Step 1: send the comparison sheets as images
 - [ ] Step 2: show the numbers from --advise and --list
 - [ ] Step 3: get an explicit choice of shape, palette, placement, source
-- [ ] Step 4: build the image and show it
-- [ ] Step 5: publish, only after a separate yes
+- [ ] Step 4: decide the picture - one image, or a face set that changes per band
+- [ ] Step 5: build the image and show it
+- [ ] Step 6: publish, only after a separate yes
 ```
 
 ### Step 1: send the sheets
@@ -67,6 +68,8 @@ Send these as images, not as prose:
 - `assets/shapes.png` - medkit, heart, bar, ring
 - `assets/placements.png` - the four placements
 - `assets/sizes.png` - how it looks at real Telegram sizes
+- `assets/faces.png` - the same character across five bands, if they want the
+  picture itself to react to the number
 
 Send them as sheets, not one file at a time: the person picks by eye, comparing
 things that sit next to each other. Describing the options in words instead of
@@ -105,20 +108,52 @@ Ask explicitly and wait for an answer:
 - placement: `bottom-left` (approved) / `bottom-right` / `bottom-center` / `top-left`
 - number or not (`--no-digit` removes it)
 - where the 0-100 value comes from and how often it updates
+- one picture for every value, or a face set that changes with it (step 4)
 
 **Build nothing, and publish nothing at all, until the person has said so.** If
 they hesitate, render the options on *their* picture and show them again.
 
-### Step 4: build
+### Step 4: one picture, or a face set
+
+`--avatar` takes either a single image or a **directory**. A directory is a
+face set: the file name ends in the value the picture stands for, and the
+picture covers everything down to the next number present.
+
+```
+faces/  face-100.png  face-80.png  face-60.png  face-40.png  face-20.png
+```
+
+Rendering `--value 63` then picks `face-80.png` (the 61-80 band) and still
+draws 63 on the plate with the field filled to 63%: the picture steps, the
+number and the fill stay continuous. Any count of files works - two, three,
+ten - the bands are read off whatever is in the directory.
+
+Two routes to a set: pictures the person already has (selfies, drawings,
+frames of a character - the only route that keeps a real face), or a generated
+character. For the generated route, what actually holds five images together
+and the tested prompts for five states and four styles are in
+[reference/faces.md](reference/faces.md).
+
+**Do not promise to restyle the person's photograph.** A text-to-image model
+draws from a description; it does not take a picture as input. Converting a
+real photo into a painted portrait needs an image-to-image or editing model,
+and this skill ships none. Say that instead of promising a conversion that
+will not happen. `assets/faces-example/` is a generated character, not a
+converted photo.
+
+### Step 5: build
 
 ```bash
 python3 scripts/render.py --avatar ~/photo.jpg --value 83 \
   --shape cross --palette medkit --place bottom-left --out ~/avatar-83.png
+
+python3 scripts/render.py --avatar ~/faces/ --value 83 --out ~/avatar-83.png
 ```
 
-Prints the absolute path. Show the result to the person before publishing.
+Prints the absolute path. With a face set it also reports on stderr which band
+was picked. Show the result to the person before publishing.
 
-### Step 5: publish, after a separate yes
+### Step 6: publish, after a separate yes
 
 ```bash
 python3 scripts/publish.py --photo ~/avatar-83.png            # asks for confirmation
@@ -135,6 +170,9 @@ python3 scripts/publish.py --photo ~/avatar-83.png --replace  # replaces our pre
 | `assets/palettes.png` | the palette sheet - the first screen of the conversation |
 | `assets/scales/` | 28 ready-made scales: every shape in every palette, transparent 1024 layer |
 | `assets/manifest.json` | the same numbers machine-readable: contrast, geometry, sizes |
+| `assets/faces-example/` | a generated five-face set you can render against straight away |
+| `assets/faces.png` | the face sheet: the same character across the five bands |
+| `reference/faces.md` | how to build a face set that looks like one person, with tested prompts |
 
 **Where the value comes from:** the skill draws the number it is given. Pass it
 with `--value 83`, or from a file with `--value $(cat ~/health)`, or from any

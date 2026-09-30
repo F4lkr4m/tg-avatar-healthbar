@@ -107,7 +107,7 @@ magnitude smaller at the same appearance: on a 2048 px render, 121 KB against
 
 | Flag | Values | Default |
 |---|---|---|
-| `--avatar` | path to PNG/JPG | required unless `--overlay-only` |
+| `--avatar` | path to PNG/JPG, or a directory holding a face set | required unless `--overlay-only` |
 | `--value` | 0-100 | required |
 | `--shape` | `cross`, `heart`, `bar`, `ring` | `cross` |
 | `--palette` | `medkit`, `medkit-hi`, `emerald`, `amber`, `ice`, `violet`, `mono` | `medkit` |
@@ -121,6 +121,55 @@ magnitude smaller at the same appearance: on a 2048 px render, 121 KB against
 
 `bar` and `ring` accept only `bottom-center`; any other placement is an error
 with the list of valid values, not a silent fallback.
+
+## Faces: letting the picture react too
+
+By default the picture stays put and only the indicator moves. Point `--avatar`
+at a **directory** instead and the picture moves with the number:
+
+```
+faces/  face-100.png  face-80.png  face-60.png  face-40.png  face-20.png
+```
+
+```bash
+python3 scripts/render.py --avatar assets/faces-example/ --value 63
+# face set: 5 bands in assets/faces-example, value 63 -> face-80.png
+# -> /path/to/faces-example-hp63.png
+```
+
+![faces](assets/faces.png)
+
+The file name is the value the picture stands for, and the picture covers
+everything down to the next number present in the set. With the five files
+above, `face-80.png` runs from 61 to 80. The picture changes in steps while the
+number and the fill stay continuous, so 63 gets the 80 face with 63 on the
+plate and the field filled to 63%.
+
+Any count of files works. Two pictures, three, ten - the bands are read off
+whatever is in the directory. Outside the outermost numbers the nearest picture
+is kept, so a set that stops at 20 still renders a 3. A single `--avatar
+photo.jpg` behaves exactly as it always did.
+
+### Where the faces come from
+
+Either you already have them - five selfies, five drawings, five frames of a
+character - or you generate them from a text description.
+
+**What this repository cannot do: restyle your photograph.** Turning a real
+photo into a painted portrait is image-to-image work, and no model ships here.
+A text-to-image generator draws from a description; it does not take your face
+as input. So the generated route produces *a character*, not *you in a new
+style*. Said plainly because the difference matters before you spend an hour on
+it.
+
+`assets/faces-example/` is such a generated character - five states of one
+invented man, made locally with Flux.1-dev, one seed, one style sentence. It is
+there so the mode can be tried the minute you clone the repo, and it keeps the
+rule this repository started with: no real person's face in a public repo.
+
+The prompt recipe that actually held a set together - what to freeze, what to
+move, tested wording for five states and four styles, and the two failures that
+shaped it: [reference/faces.md](reference/faces.md).
 
 ## What is in assets
 
@@ -136,7 +185,9 @@ Nothing there is drawn by hand.
   geometry, Telegram sizes;
 - `demo-canvas.png` - the synthetic target background with a light and a dark
   half. There is deliberately no real portrait in this repository: other
-  people's faces and other people's rights do not belong in a public repo.
+  people's faces and other people's rights do not belong in a public repo;
+- `faces-example/` - a five-face set of an invented character, generated
+  locally, and `faces.png` - the sheet built from it.
 
 ## How it works
 
