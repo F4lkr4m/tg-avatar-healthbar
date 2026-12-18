@@ -1,6 +1,8 @@
 import io
+import os
 import signal
 import tempfile
+import threading
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -158,3 +160,39 @@ class CliTests(unittest.TestCase):
             self.invoke("start")
         publish.assert_called_once()
         self.assertNotIn("secret", str(logs.output))
+
+    def test_resume_recovers_before_whoop(self):
+        self.mock("main.sys.stdin.isatty", return_value=True)
+        self.mock("builtins.input", return_value="RESUME")
+        recovery = self.mock("main.Publisher.resume", return_value="published")
+        self.invoke("resume")
+        recovery.assert_called_once_with(self.whoop.sample)
+        self.whoop.sample.assert_not_called()
+
+    def test_sigterm_interrupts_backoff_and_blocks_next_request(self):
+        self.mock("main.Publisher.reason", return_value=None)
+        client = main.httpx.Client
+        events = []
+
+        def publish(sample, **kwargs):
+            self.store.write("publishing", "journal")
+            timer = threading.Timer(0.02, os.kill, args=(os.getpid(), signal.SIGTERM))
+            timer.start()
+            try:
+                hook = client.call_args.kwargs["event_hooks"]["request"][0]
+                sleep = main.Bot.call_args.kwargs["sleep"]
+                with self.assertRaises(main.Stopping):
+                    sleep(5)
+                events.append("stopped")
+                with self.assertRaises(main.Stopping):
+                    hook(None)
+                events.append("stopped")
+            finally:
+                timer.join()
+            return "stopped"
+
+        self.mock("main.Publisher.publish", side_effect=publish)
+        with self.assertLogs("worker"):
+            self.invoke()
+        self.assertEqual(events, ["stopped", "stopped"])
+        self.assertEqual(self.store.read("publishing"), "journal")

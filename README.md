@@ -72,8 +72,9 @@ Root on the host can access these files.
 
 1. Register an app in the [WHOOP developer dashboard](https://developer.whoop.com/).
    Enable `read:cycles`, `read:recovery` and offline access. Set the client ID,
-   secret and exact registered redirect URI in `.env`. Use the example loopback
-   URI if accepted, with no listener on that port, or a trusted HTTPS redirect.
+   secret and exact registered [OAuth redirect URI](https://developer.whoop.com/docs/developing/oauth/)
+   in `.env`. Use an HTTPS page you control, without query logging, analytics or
+   third-party assets. WHOOP acceptance of localhost redirects is unconfirmed.
 2. Create a dedicated bot in @BotFather, enable Business Mode, set `TG_BOT_TOKEN`
    and your numeric `TG_OWNER_USER_ID`. Restrict accessible chats in Telegram and
    grant only profile photo editing (`can_edit_profile_photo`). Avoid webhooks
@@ -94,7 +95,7 @@ docker compose exec app python main.py preview
 ```
 
 Open the auth link privately and paste the entire final browser URL at the
-hidden prompt, even if localhost refuses the connection. Keep this URL secret.
+hidden prompt. Keep this URL secret.
 During `connect`, link the bot in Telegram Business. Retry if the event was missed,
 or set `TG_BUSINESS_CONNECTION_ID`, recreate and run `connect` again. Each
 connection attempt pauses publication. Only `status` prints live metrics.
@@ -124,10 +125,20 @@ Stop with `docker compose stop`. Starting again preserves state. Repeat `auth`
 for revoked WHOOP access and `connect` for Telegram permission or binding changes.
 For a known previous HP the worker removes it before uploading, so an older photo
 or empty profile may remain visible after a failure. Check `status`, the gallery
-and permissions, wait out rate limits, then preview and confirm `resume` only
-when safe. An interrupted operation never repeats removal on resume. A fresh
-upload can leave a duplicate if the earlier result cannot be identified.
-Keep the state files intact. The manual script uses independent history.
+and permissions, and wait out rate limits. Shutdown interrupts retry waits.
+Inspect `data/pending.jpg` privately before confirming `resume` for an interrupted
+publication. Recovery uses the saved JPEG and HP even if WHOOP is offline.
+It never repeats removal. A matching new photo can complete the journal without
+another upload. If the original upload was uncertain and the baseline still
+matches, confirming authorizes another upload, with a risk of duplicates.
+
+A conflicting photo, damaged journal or changed binding keeps the worker paused.
+If the conflict persists and you want to abandon the interrupted operation, run
+`docker compose down`, archive the **entire** private `data/` outside the
+checkout and create an empty `data/` with mode 0700. Respect existing rate
+limits before starting fresh. Repeat setup and inspect the gallery before first
+activation. This leaves the old photos untouched. Never edit individual journal
+files. The manual script uses independent history.
 
 ## Safety - read this before publishing, not after
 

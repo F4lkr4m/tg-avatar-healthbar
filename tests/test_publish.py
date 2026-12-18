@@ -162,8 +162,13 @@ class Publication(Fixture):
         self.now += 60
         self.restart().publish(self.sample, force=True)
         self.assertEqual(self.bot.actions, ["remove"] + ["set"] * 4)
-        self.restart().publish(self.sample, resume=True)
+        with self.assertRaises(PublishError):
+            self.restart().publish(self.sample, resume=True)
+        self.assertEqual(self.bot.actions, ["remove"] + ["set"] * 4)
+        self.bot.visible = None
+        self.restart().resume(lambda: self.fail("WHOOP accessed during recovery"))
         self.assertEqual(self.bot.actions, ["remove"] + ["set"] * 5)
+        self.assertEqual(self.bot.files[-1], self.bot.files[-2])
 
     def test_lost_acknowledgement_reconciles_without_second_upload(self):
         self.activate()
@@ -195,9 +200,10 @@ class Publication(Fixture):
         with self.assertRaises(PublishError):
             self.publisher.publish(self.sample, force=True)
         self.bot.visible = old
-        self.restart().publish(self.sample, resume=True)
-        self.assertEqual(self.bot.actions, ["remove", "set", "set"])
-        self.assertNotEqual(self.store.read("photo-id"), old.id)
+        with self.assertRaises(PublishError):
+            self.restart().publish(self.sample, resume=True)
+        self.assertEqual(self.bot.actions, ["remove", "set"])
+        self.assertTrue(self.store.read("paused"))
 
     def test_ambiguous_failure_only_retries_reads(self):
         self.activate()
@@ -329,9 +335,65 @@ class Publication(Fixture):
         self.restart().publish(self.sample, force=True)
         self.assertEqual(self.bot.actions, ["remove", "set"])
 
-        self.restart().publish(self.sample, resume=True)
+        self.restart().resume(lambda: self.fail("WHOOP accessed during recovery"))
         self.assertEqual(self.bot.actions, ["remove", "set"])
         self.assertIsNone(self.restart().reason())
+
+    def test_resume_removed_without_whoop_or_rerender(self):
+        self.activate()
+        with (
+            patch.object(self.publisher, "_upload", side_effect=StoreError),
+            self.assertRaises(StoreError),
+        ):
+            self.publisher.publish(replace(self.sample, hp=51), force=True)
+        expected = self.store.read_bytes("pending.jpg")
+        self.assertEqual(self.store.read_json("publishing")["phase"], "removed")
+        self.assertEqual(self.bot.actions, ["remove"])
+
+        def resume():
+            return self.restart().resume(lambda: self.fail("unexpected sample"))
+
+        self.bot.enabled = False
+        with self.assertRaises(Denied):
+            resume()
+        self.bot.enabled = True
+        self.store.write("business-connection", "changed")
+        with self.assertRaises(PublishError):
+            resume()
+        self.store.write("business-connection", "abc")
+        self.bot.visible = Photo("manual", thumbnail(expected))
+        with self.assertRaises(PublishError):
+            resume()
+        self.bot.visible = None
+        self.store.write_bytes("pending.jpg", b"corrupt")
+        with self.assertRaises(PublishError):
+            resume()
+        self.assertTrue(self.store.read("paused"))
+        self.store.write_bytes("pending.jpg", expected)
+        with patch("health.avatar.render", side_effect=AssertionError):
+            self.assertEqual(resume(), "published")
+        self.assertEqual(self.bot.actions, ["remove", "set"])
+        self.assertEqual(self.store.read("last-hp"), "51")
+        self.assertEqual(self.bot.files[-1], expected)
+
+    def test_explicit_resume_after_ambiguous_upload_requires_unchanged_baseline(self):
+        self.activate()
+        self.bot.failures = [TelegramError("unknown")]
+        with self.assertRaises(PublishError):
+            self.publisher.publish(self.sample, force=True)
+        self.bot.visible = Photo("manual", preview(self.settings, 99).read_bytes())
+        with self.assertRaises(PublishError):
+            self.restart().resume(lambda: self.fail("unexpected sample"))
+        self.assertEqual(self.bot.actions, ["remove", "set"])
+        self.bot.visible = None
+        journal = self.store.read_json("publishing")
+        self.store.write_json("publishing", dict(journal, hp=99))
+        with self.assertRaises(PublishError):
+            self.restart().resume(lambda: self.fail("unexpected sample"))
+        self.store.write_json("publishing", journal)
+        self.restart().resume(lambda: self.fail("unexpected sample"))
+        self.assertEqual(self.bot.actions, ["remove", "set", "set"])
+        self.assertEqual(self.bot.files[-1], self.bot.files[-2])
 
 
 class Telegram(Fixture):

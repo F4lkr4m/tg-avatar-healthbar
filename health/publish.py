@@ -6,7 +6,7 @@ import time
 
 from health import avatar
 from health.config import Settings
-from health.store import Store, StoreError
+from health.store import Store
 from health.telegram import Bot, Denied, Photo, SafeRetry, TelegramError, wait_remaining
 from health.whoop import Sample
 
@@ -108,21 +108,32 @@ class Publisher:
             return "HP threshold"
         return None
 
-    def publish(self, sample: Sample, *, force=False, resume=False) -> str:
-        if resume:
-            self.pause()
-        else:
-            reason = self.reason(sample, force=force)
-            if reason:
-                if reason == CHANGED:
-                    self.pause()
-                return reason
+    def _connection(self):
         connection = self.store.read("business-connection")
         configured = self.settings.tg_business_connection_id
         if not connection or (configured and connection != configured):
             raise PublishError("Run connect first")
         if wait_remaining(self.store, self.now()):
             raise PublishError("Telegram rate limit active")
+        return connection
+
+    def resume(self, sample):
+        """After explicit consent, finish any interrupted pass before sampling."""
+        self.pause()
+        connection = self._connection()
+        if self.store.read("publishing") is not None:
+            return self._recover(connection)
+        return self._publish(connection, sample(), True)
+
+    def publish(self, sample: Sample, *, force=False, resume=False) -> str:
+        if resume:
+            return self.resume(lambda: sample)
+        reason = self.reason(sample, force=force)
+        if reason:
+            if reason == CHANGED:
+                self.pause()
+            return reason
+        connection = self._connection()
         try:
             return self._publish(connection, sample, resume)
         except (TelegramError, PublishError, avatar.AvatarError) as error:
@@ -134,29 +145,25 @@ class Publisher:
             raise
 
     def _publish(self, connection, sample, resume):
-        interrupted = self.store.read("publishing") is not None
         history = self._history()
         self.bot.verify(connection)
         visible = self.bot.photo()
         before = _key(visible)
-        if interrupted and visible and self._recover(visible, connection):
-            return "published"
         owned = bool(history and before == history[:2])
         if not owned and not resume:
             raise PublishError("Current photo changed or hidden; inspect before resume")
 
-        # Any unfinished journal, even a corrupt or pre-delete entry, rules
-        # out a second delete. A confirmed resume may only add a photo.
         data = avatar.render(self.settings, sample.hp)
         journal = {
             "sha256": _digest(data),
+            "connection": connection,
             "target": before,
             "hp": sample.hp,
             "cycle": sample.cycle,
         }
         self.store.write_bytes("pending.jpg", data)
         self._pending(journal)
-        if owned and not interrupted:
+        if owned:
             self._mark(journal, "removing")
             self._check(connection, before)
             self.bot.remove(connection)
@@ -167,32 +174,48 @@ class Publisher:
         else:
             baseline = before
         journal["baseline"] = baseline
+        if owned:
+            self._mark(journal, "removed")
+        return self._finish(connection, journal, data)
+
+    def _finish(self, connection, journal, data):
         self._upload(connection, journal)
         photo = self._confirm(journal, data)
         return self._commit(photo, journal, connection)
 
-    def _recover(self, visible, connection):
-        # A crash after the POST may have left a matching new photo. Only
-        # accept a checksummed journal and the exact, still-private pending JPEG.
-        try:
-            journal = self.store.read_json("publishing")
-        except StoreError:
-            return False
-        if not isinstance(journal, dict) or journal.get("phase") != "uploading":
-            return False
-        signature = journal.pop("checksum", None)
-        if signature != self._checksum([journal]):
-            return False
-        if not _new_id(visible, journal):
-            return False
-        data = self.store.read_bytes("pending.jpg")
-        if (
-            not data
-            or _digest(data) != journal["sha256"]
-            or not avatar.matches(data, visible.data)
-        ):
-            return False
-        return self._commit(_key(visible), journal, connection)
+    def _recover(self, connection):
+        journal = self.store.read_json("publishing")
+        signature = journal.pop("checksum", None) if isinstance(journal, dict) else None
+        if not signature or signature != self._checksum([journal]):
+            raise PublishError("Damaged publication journal")
+        if journal.get("connection") != connection:
+            raise PublishError("Publication belongs to another Telegram connection")
+        data = self._pending(journal)
+        self.bot.verify(connection)
+        visible = self.bot.photo()
+        current = _key(visible)
+        phase = journal["phase"]
+        if phase == "removing":
+            # An uncertain removal is never repeated. Resume can only add.
+            journal["baseline"] = journal["target"]
+        elif phase == "removed":
+            # If interrupted before the first post-removal read, only a blank
+            # profile can be distinguished from an unexpected new picture.
+            journal.setdefault("baseline", None)
+        elif phase == "uploading":
+            if (
+                visible
+                and _new_id(visible, journal)
+                and avatar.matches(data, visible.data)
+            ):
+                return self._commit(current, journal, connection)
+        elif phase != "deferred":
+            raise PublishError("Unknown publication phase")
+        if current != journal["baseline"]:
+            raise PublishError(
+                "Profile changed since interruption, inspect before recovery"
+            )
+        return self._finish(connection, journal, data)
 
     def _commit(self, photo, journal, connection):
         values = [

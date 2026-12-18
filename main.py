@@ -42,14 +42,31 @@ def authorize(whoop):
     return "WHOOP authorized"
 
 
-def execute(settings, store, args):
+class Stopping(Exception):
+    """Stop between requests while preserving the last durable journal phase."""
+
+
+def execute(settings, store, args, stop):
+    def before_request(request):
+        if stop.is_set():
+            raise Stopping
+
+    def sleep(delay):
+        if stop.wait(delay):
+            raise Stopping
+
     command = args.command
     if command in ("auth", "resume") and not sys.stdin.isatty():
         raise ConfigError("Interactive terminal required")
-    with store.lock(), httpx.Client(trust_env=False) as client:
-        whoop = Whoop(settings, store, client)
-        bot = Bot(settings, store, client)
-        publisher = Publisher(settings, store, bot)
+    with (
+        store.lock(),
+        httpx.Client(
+            trust_env=False, event_hooks={"request": [before_request]}
+        ) as client,
+    ):
+        whoop = Whoop(settings, store, client, sleep=sleep)
+        bot = Bot(settings, store, client, sleep=sleep)
+        publisher = Publisher(settings, store, bot, sleep=sleep)
         if command == "auth":
             return authorize(whoop)
         if command == "connect":
@@ -62,8 +79,7 @@ def execute(settings, store, args):
                 != "RESUME"
             ):
                 raise ConfigError("Cancelled")
-            publisher.pause()
-            return publisher.publish(whoop.sample(), resume=True)
+            return publisher.resume(whoop.sample)
         if command == "preview":
             return str(preview(settings, whoop.sample().hp))
         if command == "status":
@@ -86,9 +102,11 @@ def execute(settings, store, args):
         return publisher.publish(whoop.sample(), force=args.force)
 
 
-def run_once(settings, store, args):
+def run_once(settings, store, args, stop):
     try:
-        return 0, execute(settings, store, args)
+        return 0, execute(settings, store, args, stop)
+    except Stopping:
+        return 0, "Stopping"
     except AuthorizationRequired:
         return 1, "WHOOP authorization required, run auth"
     except DataUnavailable as error:
@@ -111,7 +129,7 @@ def start(settings, store, args):
     stop = threading.Event()
 
     def tick():
-        code, message = run_once(settings, store, args)
+        code, message = run_once(settings, store, args, stop)
         log.log(logging.ERROR if code else logging.INFO, message)
 
     previous = signal.signal(signal.SIGTERM, lambda *_: stop.set())
@@ -152,7 +170,7 @@ def main(argv=None):
     if args.command == "start":
         start(settings, store, args)
         return 0
-    code, message = run_once(settings, store, args)
+    code, message = run_once(settings, store, args, threading.Event())
     print(message, file=sys.stderr if code else sys.stdout)
     return code
 
