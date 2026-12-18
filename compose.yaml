@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    restart: unless-stopped
+    stop_grace_period: 2m
+    read_only: true
+    volumes:
+      - type: bind
+        source: ./.env
+        target: /app/.env
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./avatars:/app/avatars:ro
+      - ./data:/app/data
+      - ./out:/app/out
