@@ -9,7 +9,7 @@ from unittest.mock import patch
 import httpx
 from PIL import Image
 
-from health.avatar import AvatarError, preview
+from health.avatar import AvatarError, matches, preview, render
 from health.config import Settings
 from health.publish import Publisher, PublishError
 from health.store import Store, StoreError
@@ -17,10 +17,10 @@ from health.telegram import Bot, Denied, Photo, SafeRetry, TelegramError
 from health.whoop import Sample
 
 
-def thumbnail(data):
+def thumbnail(data, size=160):
     output = BytesIO()
     with Image.open(BytesIO(data)) as image:
-        image.resize((160, 160)).save(output, "JPEG", quality=75)
+        image.resize((size, size)).save(output, "JPEG", quality=75)
     return output.getvalue()
 
 
@@ -116,6 +116,43 @@ class Publication(Fixture):
         self.activate()
         self.assertEqual(self.bot.files, [path.read_bytes()])
         self.assertFalse(self.store.path("pending.jpg").exists())
+
+    def test_recompressed_thumbnail_must_match_the_digit(self):
+        settings = replace(
+            self.settings, avatar_path=self.settings.avatar_path / "face-80.png"
+        )
+        sent = render(settings, 85)
+        other = render(settings, 88)
+        for size in (160, 320, 512, 640):
+            with self.subTest(size=size):
+                self.assertTrue(matches(sent, thumbnail(sent, size)))
+                self.assertFalse(matches(sent, thumbnail(other, size)))
+
+    def test_small_recompressed_ring_on_example_avatar(self):
+        settings = replace(
+            self.settings,
+            avatar_path=Path(__file__).resolve().parents[1]
+            / "assets/faces-example/face-80.png",
+            shape="ring",
+            place="bottom-center",
+        )
+        sent = render(settings, 88)
+        self.assertTrue(matches(sent, thumbnail(sent)))
+
+    def test_failed_preflight_allows_owned_photo_replacement_on_resume(self):
+        self.activate()
+        with (
+            patch.object(
+                self.bot,
+                "photo",
+                side_effect=[self.bot.visible, TelegramError("timeout")],
+            ),
+            self.assertRaises(TelegramError),
+        ):
+            self.publisher.publish(self.sample, force=True)
+        self.assertEqual(self.bot.actions, [])
+        self.restart().publish(self.sample, resume=True)
+        self.assertEqual(self.bot.actions, ["remove", "set"])
 
     def test_threshold_interval_and_cycle(self):
         self.activate()

@@ -248,6 +248,31 @@ class WhoopTest(unittest.TestCase):
         self.seed_tokens(store)
         self.assertEqual(whoop.sample().hp, 44)
 
+    def test_interrupted_short_retry_defers_requests_after_restart(self):
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            if len(calls) == 1:
+                return httpx.Response(429, headers={"Retry-After": "8"})
+            return self.score_response(request)
+
+        def stop(delay):
+            raise SystemExit
+
+        whoop, store = self.whoop(handler)
+        self.seed_tokens(store)
+        whoop.sleep = stop
+        with self.assertRaises(SystemExit):
+            whoop.sample()
+        self.now += 7
+        restarted, _ = self.whoop(handler)
+        with self.assertRaises(WhoopError):
+            restarted.sample()
+        self.assertEqual(len(calls), 1)
+        self.now += 1
+        self.assertEqual(restarted.sample().hp, 44)
+
     def test_rate_limit_defers_later_polls_even_after_restart(self):
         calls = []
 
@@ -295,6 +320,23 @@ class WhoopTest(unittest.TestCase):
         self.seed_tokens(store)
         with self.assertRaises(DataUnavailable):
             whoop.sample()
+
+    def test_rejects_closed_cycle_on_initial_read_and_recheck(self):
+        closed = "2023-11-12T12:00:00Z"
+        for first_end in (closed, None):
+            with self.subTest(first_end=first_end):
+                ends = iter((first_end, closed))
+
+                def handler(request, ends=ends):
+                    if request.url.path.endswith("/cycle"):
+                        cycle = dict(self.cycle(7), end=next(ends))
+                        return httpx.Response(200, json={"records": [cycle]})
+                    return self.score_response(request)
+
+                whoop, store = self.whoop(handler)
+                self.seed_tokens(store)
+                with self.assertRaises(DataUnavailable):
+                    whoop.sample()
 
     def test_skips_when_cycle_changes_during_read(self):
         cycle_ids = iter((7, 8))

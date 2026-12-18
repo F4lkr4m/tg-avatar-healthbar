@@ -164,8 +164,8 @@ class Publisher:
         self.store.write_bytes("pending.jpg", data)
         self._pending(journal)
         if owned:
-            self._mark(journal, "removing")
             self._check(connection, before)
+            self._mark(journal, "removing")
             self.bot.remove(connection)
             self._mark(journal, "removed")
             baseline = _key(self.bot.photo())

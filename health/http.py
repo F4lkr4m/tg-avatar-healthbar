@@ -21,6 +21,7 @@ def request(
     retry_delay: float = 5,
     sleep=time.sleep,
     now=time.time,
+    save_retry_at=None,
     **kwargs,
 ) -> httpx.Response:
     retries = retry_count if method.upper() in ("GET", "HEAD") else 0
@@ -35,11 +36,17 @@ def request(
                 raise RequestFailed("HTTP request failed") from None
             wait = delay
         else:
+            received_at = now()
+            server_delay = retry_after(response, received_at)
+            if server_delay and save_retry_at:
+                # Shutdown can interrupt even a short in-process backoff.
+                save_retry_at(received_at + server_delay)
             status = response.status_code
-            if attempt == retries or (status != 429 and not 500 <= status <= 599):
-                return response
-            server_delay = retry_after(response, now())
-            if server_delay > timeout:
+            if (
+                attempt == retries
+                or (status != 429 and not 500 <= status <= 599)
+                or server_delay > timeout
+            ):
                 return response
             wait = max(delay, server_delay)
         sleep(wait)

@@ -54,13 +54,22 @@ def decode(data: bytes) -> Image.Image:
 
 
 def matches(data: bytes, visible: bytes) -> bool:
-    # Check both overall error and local changes (e.g. a different digit).
+    sent, received = decode(data), decode(visible)
+    if received.width < sent.width:
+        sent = sent.resize(received.size)
     images = [
-        decode(item).resize((128, 128), Image.Resampling.LANCZOS)
-        for item in (data, visible)
+        image.resize((128, 128), Image.Resampling.LANCZOS) for image in (sent, received)
     ]
+    # Downsample color before comparison to tolerate JPEG chroma subsampling.
+    color = ImageChops.difference(*(image.resize((64, 64)) for image in images))
+    if max(ImageStat.Stat(color).mean) >= 6:
+        return False
+    # Check local color too. A digit can occupy only part of one color
+    # tile, so compare brightness in finer tiles without averaging it away.
     diff = ImageChops.difference(*images)
-    return max(ImageStat.Stat(diff).mean) < 6 and all(
+    brightness = ImageChops.difference(*(image.convert("L") for image in images))
+    local = brightness.resize((64, 64), Image.Resampling.BOX)
+    return local.getextrema()[1] < 35 and all(
         high < 35
         for _, high in diff.resize((16, 16), Image.Resampling.BOX).getextrema()
     )

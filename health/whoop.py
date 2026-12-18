@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, parse_qsl, urlencode
 import httpx
 
 from health.config import DEFAULT_HP, ConfigError, HpSettings, Settings, redirect_parts
-from health.http import RequestFailed, request, retry_after
+from health.http import RequestFailed, request
 from health.store import Store, StoreError
 
 ORIGIN = "https://api.prod.whoop.com"
@@ -289,7 +289,7 @@ class Whoop:
             raise DataUnavailable("WHOOP cycle is unavailable")
         cycle = records[0]
         cycle_id = cycle.get("id")
-        if type(cycle_id) is not int or cycle_id <= 0:
+        if type(cycle_id) is not int or cycle_id <= 0 or cycle.get("end") is not None:
             raise DataUnavailable("WHOOP cycle is unavailable")
         return cycle
 
@@ -316,7 +316,7 @@ class Whoop:
                 raise WhoopError("WHOOP requested a delay before further requests")
             self.store.remove(RETRY_AT_FILE)
         try:
-            response = request(
+            return request(
                 self.client,
                 method,
                 url,
@@ -325,15 +325,13 @@ class Whoop:
                 retry_delay=self.settings.retry_delay_seconds,
                 sleep=self.sleep,
                 now=self.now,
+                save_retry_at=lambda deadline: self.store.write_json(
+                    RETRY_AT_FILE, deadline
+                ),
                 **kwargs,
             )
         except RequestFailed:
             raise WhoopError("Could not reach WHOOP") from None
-        received_at = self.now()
-        delay = retry_after(response, received_at)
-        if delay:
-            self.store.write_json(RETRY_AT_FILE, received_at + delay)
-        return response
 
     @staticmethod
     def _json(response: httpx.Response) -> dict:
