@@ -248,18 +248,29 @@ class WhoopTest(unittest.TestCase):
         self.seed_tokens(store)
         self.assertEqual(whoop.sample().hp, 44)
 
-    def test_rate_limit_beyond_request_timeout_defers_poll(self):
+    def test_rate_limit_defers_later_polls_even_after_restart(self):
         calls = []
 
         def handler(request):
             calls.append(request)
-            return httpx.Response(429, headers={"Retry-After": "120"})
+            if len(calls) == 1:
+                return httpx.Response(429, headers={"Retry-After": "3600"})
+            return self.score_response(request)
 
         whoop, store = self.whoop(handler)
-        self.seed_tokens(store)
+        self.seed_tokens(store, expires=self.now + 7200)
         with self.assertRaises(WhoopError):
             whoop.sample()
         self.assertEqual(len(calls), 1)
+
+        self.now += 900
+        restarted, _ = self.whoop(handler)
+        with self.assertRaises(WhoopError):
+            restarted.sample()
+        self.assertEqual(len(calls), 1)
+
+        self.now += 2700
+        self.assertEqual(restarted.sample().hp, 44)
 
     def test_skips_calibration_and_mismatched_recovery(self):
         for state, recovery_cycle in [("CALIBRATING", 7), ("SCORED", 6)]:
@@ -276,6 +287,14 @@ class WhoopTest(unittest.TestCase):
                 self.seed_tokens(store)
                 with self.assertRaises(DataUnavailable):
                     whoop.sample()
+
+    def test_skips_numeric_recovery_while_user_is_calibrating(self):
+        whoop, store = self.whoop(
+            lambda request: self.score_response(request, user_calibrating=True)
+        )
+        self.seed_tokens(store)
+        with self.assertRaises(DataUnavailable):
+            whoop.sample()
 
     def test_skips_when_cycle_changes_during_read(self):
         cycle_ids = iter((7, 8))
@@ -319,7 +338,9 @@ class WhoopTest(unittest.TestCase):
             "score": {"strain": 15},
         }
 
-    def score_response(self, request, state="SCORED", recovery_cycle=7):
+    def score_response(
+        self, request, state="SCORED", recovery_cycle=7, user_calibrating=False
+    ):
         if request.url.path == "/developer/v2/cycle":
             self.assertEqual(request.url.params["limit"], "1")
             return httpx.Response(
@@ -333,7 +354,7 @@ class WhoopTest(unittest.TestCase):
                 "user_id": 123,
                 "score_state": state,
                 "score": {
-                    "user_calibrating": state == "CALIBRATING",
+                    "user_calibrating": user_calibrating,
                     "recovery_score": 90,
                 },
             },

@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, parse_qsl, urlencode
 import httpx
 
 from health.config import DEFAULT_HP, ConfigError, HpSettings, Settings, redirect_parts
-from health.http import RequestFailed, request
+from health.http import RequestFailed, request, retry_after
 from health.store import Store, StoreError
 
 ORIGIN = "https://api.prod.whoop.com"
@@ -20,6 +20,7 @@ TOKEN_URL = f"{ORIGIN}/oauth/oauth2/token"
 CYCLE_URL = f"{ORIGIN}/developer/v2/cycle"
 SCOPES = "read:recovery read:cycles offline"
 REFRESH_MARGIN_SECONDS = 30
+RETRY_AT_FILE = "whoop-retry-at"
 
 
 class WhoopError(RuntimeError):
@@ -307,8 +308,15 @@ class Whoop:
         return float(value)
 
     def _request(self, method, url, **kwargs):
+        earliest = self.store.read_json(RETRY_AT_FILE)
+        if earliest is not None:
+            if not _number(earliest) or earliest <= 0:
+                raise StoreError("Invalid WHOOP retry deadline")
+            if self.now() < earliest:
+                raise WhoopError("WHOOP requested a delay before further requests")
+            self.store.remove(RETRY_AT_FILE)
         try:
-            return request(
+            response = request(
                 self.client,
                 method,
                 url,
@@ -316,10 +324,16 @@ class Whoop:
                 retry_count=self.settings.retry_count,
                 retry_delay=self.settings.retry_delay_seconds,
                 sleep=self.sleep,
+                now=self.now,
                 **kwargs,
             )
         except RequestFailed:
             raise WhoopError("Could not reach WHOOP") from None
+        received_at = self.now()
+        delay = retry_after(response, received_at)
+        if delay:
+            self.store.write_json(RETRY_AT_FILE, received_at + delay)
+        return response
 
     @staticmethod
     def _json(response: httpx.Response) -> dict:
