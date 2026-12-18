@@ -142,6 +142,7 @@ class Whoop:
             not in {
                 "code",
                 "state",
+                "scope",
                 "error",
                 "error_description",
                 "error_uri",
@@ -150,6 +151,10 @@ class Whoop:
         if registered != actual_registered:
             raise WhoopError("WHOOP authorization redirect does not match")
         query = parse_qs(actual.query, keep_blank_values=True)
+        if "scope" in query:
+            scopes = query["scope"]
+            if len(scopes) != 1 or sorted(scopes[0].split()) != sorted(SCOPES.split()):
+                raise WhoopError("WHOOP authorization scopes do not match")
         states = query.get("state", [])
         if len(states) != 1 or not secrets.compare_digest(
             states[0].encode(), self._state.encode()
@@ -289,7 +294,7 @@ class Whoop:
             raise DataUnavailable("WHOOP cycle is unavailable")
         cycle = records[0]
         cycle_id = cycle.get("id")
-        if type(cycle_id) is not int or cycle_id <= 0 or cycle.get("end") is not None:
+        if type(cycle_id) is not int or cycle_id == 0 or cycle.get("end") is not None:
             raise DataUnavailable("WHOOP cycle is unavailable")
         return cycle
 

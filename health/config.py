@@ -159,7 +159,7 @@ class Settings(HpSettings):
             redirect_parts(redirect).query, keep_blank_values=True
         )
         if any(
-            key in ("state", "code", "error", "error_description", "error_uri")
+            key in ("state", "code", "scope", "error", "error_description", "error_uri")
             for key, _ in redirect_query
         ):
             raise ConfigError("Invalid WHOOP redirect URI")

@@ -156,6 +156,42 @@ class WhoopTest(unittest.TestCase):
         with self.assertRaises(WhoopError):
             whoop.authorize(f"https://example.test/callback?{params}")
 
+    def test_callback_accepts_echoed_scopes_only_once_in_any_order(self):
+        whoop, store = self.whoop(
+            lambda _: httpx.Response(200, json=self.token_response())
+        )
+        state = parse_qs(urlsplit(whoop.authorization_url()).query)["state"][0]
+        base = f"https://example.test/callback?state={state}&code=test"
+        scope = "offline+read%3Acycles+read%3Arecovery"
+        for invalid in (
+            "read:cycles",
+            scope + "+read:sleep",
+            scope + "&scope=" + scope,
+            scope + "&other=x",
+        ):
+            with self.assertRaises(WhoopError):
+                whoop.authorize(base + "&scope=" + invalid)
+        whoop.authorize(base + "&scope=" + scope)
+        self.assertIsNotNone(store.read("whoop-tokens"))
+
+    def test_negative_cycle_id_is_preserved(self):
+        def handler(request):
+            if request.url.path.endswith("/cycle"):
+                return httpx.Response(200, json={"records": [self.cycle(-7)]})
+            self.assertEqual(request.url.path, "/developer/v2/cycle/-7/recovery")
+            return httpx.Response(
+                200,
+                json={
+                    "cycle_id": -7,
+                    "score_state": "SCORED",
+                    "score": {"recovery_score": 90},
+                },
+            )
+
+        whoop, store = self.whoop(handler)
+        self.seed_tokens(store)
+        self.assertEqual(whoop.sample().cycle, -7)
+
     def token_response(self):
         return {
             "access_token": "rotated-access",
