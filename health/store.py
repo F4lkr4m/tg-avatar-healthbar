@@ -68,14 +68,21 @@ class Store:
             raise StoreError("State file must be a private regular file with mode 0600")
 
     def read(self, name: str) -> str | None:
+        data = self.read_bytes(name)
+        try:
+            return data.decode("utf-8") if data is not None else None
+        except UnicodeError:
+            raise StoreError("Could not read state file") from None
+
+    def read_bytes(self, name: str) -> bytes | None:
         try:
             fd = os.open(self.path(name), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(fd, encoding="utf-8") as stream:
+            with os.fdopen(fd, "rb") as stream:
                 self._check_file(stream.fileno())
                 return stream.read()
         except FileNotFoundError:
             return None
-        except (OSError, UnicodeError):
+        except OSError:
             raise StoreError("Could not read state file") from None
 
     def read_json(self, name: str):
@@ -98,11 +105,17 @@ class Store:
             os.close(fd)
 
     def write(self, name: str, value: str) -> None:
+        try:
+            self.write_bytes(name, value.encode("utf-8"))
+        except UnicodeError:
+            raise StoreError("Could not write state file") from None
+
+    def write_bytes(self, name: str, value: bytes) -> None:
         path = self.path(name)
         temporary = None
         try:
             with tempfile.NamedTemporaryFile(
-                mode="w", encoding="utf-8", dir=self.directory, delete=False
+                mode="wb", dir=self.directory, delete=False
             ) as stream:
                 temporary = Path(stream.name)
                 stream.write(value)
@@ -111,7 +124,7 @@ class Store:
             temporary.replace(path)
             temporary = None
             self._sync_directory()
-        except (OSError, UnicodeError):
+        except OSError:
             raise StoreError("Could not write state file") from None
         finally:
             if temporary is not None:
