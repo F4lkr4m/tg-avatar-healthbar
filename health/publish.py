@@ -28,6 +28,15 @@ def _key(photo: Photo | None):
     return [photo.id, _digest(photo.data)]
 
 
+def _new_id(photo: Photo, journal) -> bool:
+    # A stale read can show the removed avatar even after seeing the one
+    # underneath it. Both IDs predate the upload, including on --force.
+    return all(
+        not old or photo.id != old[0]
+        for old in (journal["target"], journal["baseline"])
+    )
+
+
 HISTORY = (
     "photo-id",
     "photo-hash",
@@ -159,7 +168,7 @@ class Publisher:
             baseline = before
         journal["baseline"] = baseline
         self._upload(connection, journal)
-        photo = self._confirm(baseline, data)
+        photo = self._confirm(journal, data)
         return self._commit(photo, journal, connection)
 
     def _recover(self, visible, connection):
@@ -174,8 +183,7 @@ class Publisher:
         signature = journal.pop("checksum", None)
         if signature != self._checksum([journal]):
             return False
-        baseline = journal["baseline"]
-        if baseline and visible.id == baseline[0]:
+        if not _new_id(visible, journal):
             return False
         data = self.store.read_bytes("pending.jpg")
         if (
@@ -247,15 +255,14 @@ class Publisher:
             except TelegramError:
                 return  # Ambiguous POST. Only reconciliation reads are safe.
 
-    def _confirm(self, baseline, data):
+    def _confirm(self, journal, data):
         for attempt in range(self.settings.retry_count + 1):
             if wait_remaining(self.store, self.now()):
                 break
             photo = self.bot.photo()
-            key = _key(photo)
-            if key and (not baseline or key[0] != baseline[0]):
+            if photo and _new_id(photo, journal):
                 if avatar.matches(data, photo.data):
-                    return key
+                    return _key(photo)
                 break
             if attempt < self.settings.retry_count:
                 self.sleep(self.settings.retry_delay_seconds * 2**attempt)

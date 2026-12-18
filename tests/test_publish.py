@@ -171,6 +171,34 @@ class Publication(Fixture):
         self.assertEqual(self.publisher.publish(self.sample, force=True), "published")
         self.assertEqual(self.bot.actions, ["remove", "set"])
 
+    def test_stale_removed_id_cannot_confirm_lost_acknowledgement(self):
+        self.activate()
+        old = self.bot.visible
+        self.bot.failures = [TelegramError("timeout")]
+
+        def stale(delay):
+            self.sleep(delay)
+            self.bot.visible = old
+
+        with (
+            patch.object(self.publisher, "sleep", stale),
+            self.assertRaises(PublishError),
+        ):
+            self.publisher.publish(self.sample, force=True)
+        self.assertEqual(self.bot.actions, ["remove", "set"])
+        self.assertTrue(self.restart().reason())
+
+    def test_resume_cannot_reconcile_against_removed_id(self):
+        self.activate()
+        old = self.bot.visible
+        self.bot.failures = [TelegramError("timeout")]
+        with self.assertRaises(PublishError):
+            self.publisher.publish(self.sample, force=True)
+        self.bot.visible = old
+        self.restart().publish(self.sample, resume=True)
+        self.assertEqual(self.bot.actions, ["remove", "set", "set"])
+        self.assertNotEqual(self.store.read("photo-id"), old.id)
+
     def test_ambiguous_failure_only_retries_reads(self):
         self.activate()
         self.bot.failures = [TelegramError("unknown")]
@@ -352,6 +380,33 @@ class Telegram(Fixture):
         owner["rights"] = {}
         with self.assertRaises(Denied):
             bot.verify("abc")
+
+    def test_connect_advances_past_full_page_of_stale_updates(self):
+        owner = {
+            "id": "new",
+            "user": {"id": 42},
+            "is_enabled": True,
+            "rights": {"can_edit_profile_photo": True},
+        }
+        pages = [
+            [
+                {"update_id": i, "business_connection": dict(owner, id="old")}
+                for i in range(51, 151)
+            ],
+            [{"update_id": 151, "business_connection": owner}],
+        ]
+
+        def handle(req):
+            if req.url.path.endswith("/getUpdates"):
+                if len(pages) == 1:
+                    self.assertEqual(req.url.params["offset"], "151")
+                    self.assertEqual(req.url.params["timeout"], "0")
+                return httpx.Response(200, json={"ok": True, "result": pages.pop(0)})
+            self.assertEqual(req.url.params["business_connection_id"], "new")
+            return httpx.Response(200, json={"ok": True, "result": owner})
+
+        self.bot(handle).connect()
+        self.assertEqual(self.store.read("business-connection"), "new")
 
     def test_photo_and_multipart_upload(self):
         data = preview(self.settings, 63).read_bytes()

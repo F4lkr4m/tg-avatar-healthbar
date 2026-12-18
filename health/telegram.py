@@ -144,16 +144,18 @@ class Bot:
         ):
             raise Denied("Check Telegram owner and photo permissions")
 
-    def connect(self):
-        connection = self.settings.tg_business_connection_id
-        if not connection:
-            updates = self._request(
-                "getUpdates",
-                params={
-                    "allowed_updates": json.dumps(["business_connection"]),
-                    "timeout": max(0, int(self.settings.tg_timeout_seconds) - 2),
-                },
-            )
+    def _discover_connection(self):
+        # Advancing the offset acknowledges old events on this dedicated bot.
+        # Long-poll only once, then drain full pages without waiting for events.
+        params = {
+            "allowed_updates": json.dumps(["business_connection"]),
+            "timeout": max(0, int(self.settings.tg_timeout_seconds) - 2),
+            "limit": 100,
+        }
+        connection = None
+        deadline = self.now() + self.settings.tg_timeout_seconds
+        for _ in range(10):
+            updates = self._request("getUpdates", params=params)
             if not isinstance(updates, list):
                 raise TelegramError("Invalid Telegram updates")
             for update in updates:
@@ -168,6 +170,21 @@ class Bot:
                     and item["user"].get("id") == self.settings.tg_owner_user_id
                 ):
                     connection = item.get("id")
+            if len(updates) < params["limit"]:
+                return connection
+            last = updates[-1]
+            cursor = last.get("update_id") if isinstance(last, dict) else None
+            if type(cursor) is not int or cursor < params.get("offset", 0):
+                raise TelegramError("Invalid Telegram update offset")
+            if self.now() >= deadline:
+                break
+            params.update(offset=cursor + 1, timeout=0)
+        raise TelegramError("Telegram update backlog; retry connect or configure ID")
+
+    def connect(self):
+        connection = (
+            self.settings.tg_business_connection_id or self._discover_connection()
+        )
         if not _identifier(connection):
             raise TelegramError(
                 "No owner connection found; retry connect or configure ID"
