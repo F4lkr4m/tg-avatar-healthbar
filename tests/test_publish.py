@@ -512,25 +512,17 @@ class Telegram(Fixture):
 
         def handle(req):
             method = req.url.path.split("/")[-1]
-            if method == "getUserProfilePhotos":
+            if method == "getChat":
+                self.assertEqual(req.url.params["chat_id"], "42")
                 result = {
-                    "total_count": 1,
-                    "photos": [
-                        [
-                            {
-                                "file_id": "a",
-                                "file_unique_id": "small",
-                                "width": 160,
-                                "height": 160,
-                            },
-                            {
-                                "file_id": "b",
-                                "file_unique_id": "large",
-                                "width": 512,
-                                "height": 512,
-                            },
-                        ]
-                    ],
+                    "id": 42,
+                    "type": "private",
+                    "photo": {
+                        "small_file_id": "a",
+                        "small_file_unique_id": "small",
+                        "big_file_id": "b",
+                        "big_file_unique_id": "large",
+                    },
                 }
             elif method == "getFile":
                 self.assertEqual(req.url.params["file_id"], "b")
@@ -571,28 +563,21 @@ class Telegram(Fixture):
         with self.assertRaises(TelegramError):
             self.bot(lambda req: self.fail("early request")).verify("abc")
 
-    def test_ambiguous_photo_size_cannot_be_identity(self):
+    def test_current_photo_uses_owner_chat_even_if_gallery_is_stale(self):
         def handle(req):
-            if req.url.path.endswith("/getUserProfilePhotos"):
-                result = {
-                    "total_count": 1,
-                    "photos": [
-                        [
-                            {
-                                "width": 0,
-                                "height": 0,
-                                "file_id": "a",
-                                "file_unique_id": "id",
-                            }
-                        ]
-                    ],
-                }
-            else:
-                self.fail("malformed size must stop profile lookup")
+            self.assertTrue(req.url.path.endswith("/getChat"))
             return httpx.Response(200, json={"ok": True, "result": result})
 
-        with self.assertRaises(TelegramError):
-            self.bot(handle).photo()
+        bot = self.bot(handle)
+        result = {"id": 42, "type": "private"}
+        self.assertIsNone(bot.photo())
+        for result in (
+            {"id": 43, "type": "private"},
+            {"id": 42, "type": "group"},
+            {"id": 42, "type": "private", "photo": {"big_file_id": "id"}},
+        ):
+            with self.assertRaises(TelegramError):
+                bot.photo()
 
     def test_5xx_retries_reads_only(self):
         calls = []

@@ -194,38 +194,29 @@ class Bot:
         self.store.write("business-connection", connection)
 
     def photo(self) -> Photo | None:
-        result = self._request(
-            "getUserProfilePhotos",
-            params={"user_id": self.settings.tg_owner_user_id, "limit": 1},
-        )
+        # The gallery can still list an old photo first after a successful
+        # replacement. Only the current private chat photo identifies the target.
+        owner = self.settings.tg_owner_user_id
+        result = self._request("getChat", params={"chat_id": owner})
         try:
-            photos = result["photos"]
-            total = result["total_count"]
-            if type(total) is not int or not isinstance(photos, list):
+            if (
+                not isinstance(result, dict)
+                or result.get("type") != "private"
+                or type(result.get("id")) is not int
+                or result["id"] != owner
+            ):
                 raise ValueError
-            if total == 0 and photos == []:
+            if "photo" not in result:
                 return None
-            if total < 1 or len(photos) != 1 or not isinstance(photos[0], list):
+            photo = result["photo"]
+            file_id = photo["big_file_id"]
+            unique_id = photo["big_file_unique_id"]
+            if not _identifier(file_id) or not _identifier(unique_id):
                 raise ValueError
-            for item in photos[0]:
-                if (
-                    not _identifier(item["file_unique_id"])
-                    or not _identifier(item["file_id"])
-                    or any(
-                        type(item[key]) is not int or item[key] <= 0
-                        for key in ("width", "height")
-                    )
-                ):
-                    raise ValueError
-            size = max(
-                photos[0], key=lambda p: (p["width"], p["height"], p["file_unique_id"])
-            )
-            path = self._request("getFile", params={"file_id": size["file_id"]})[
-                "file_path"
-            ]
+            path = self._request("getFile", params={"file_id": file_id})["file_path"]
             if not re.fullmatch(r"[A-Za-z0-9_./-]+", path) or ".." in path:
                 raise ValueError
-            return Photo(size["file_unique_id"], self._request(path, download=True))
+            return Photo(unique_id, self._request(path, download=True))
         except (KeyError, ValueError, TypeError):
             raise TelegramError("Cannot read current Telegram photo") from None
 
