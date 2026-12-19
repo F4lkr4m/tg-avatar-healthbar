@@ -22,7 +22,7 @@ And here it is at real Telegram sizes, measured on a device:
 
 ## Quick start
 
-Python 3.10+ and Pillow. telethon only if you intend to publish automatically.
+Python 3.10+ and Pillow. Only the manual publisher requires Telethon.
 
 ```bash
 git clone <this repository> tg-avatar-healthbar
@@ -36,6 +36,109 @@ python3 scripts/render.py --avatar ~/photo.jpg --value 83
 
 That is the whole thing. The PNG is yours; drag it into any Telegram client and
 you are done. Everything below is optional.
+
+## WHOOP worker with Telegram Business
+
+This optional Compose service publishes a health-derived number to everyone who
+can see your main profile photo. It uses a dedicated bot. Keep Telethon sessions
+and the separate manual publisher below away from this deployment.
+
+**Test on a spare profile first.** Telegram can show the bot a stale or public
+photo. The worker compares IDs and JPEGs, but Telegram removes whichever main
+photo is current when the request reaches it. A concurrent change could delete
+the wrong photo permanently. Stop the worker before editing your profile.
+It leaves the public fallback alone.
+
+### Prepare a private checkout
+
+Use a non-root account with Docker Compose v2. Run from the repository root.
+
+```sh
+umask 077
+mkdir -p avatars data out
+chmod 700 avatars data out
+cp -n .env.example .env
+chmod 600 .env
+id -u
+id -g
+```
+
+Set `APP_UID` and `APP_GID` in `.env` to those numbers. This account must own
+the directories and files. Place the original in `avatars/avatar.jpg` or point
+`AVATAR_PATH` at a face directory under `avatars/`. Compose mounts the images
+and `.env` read-only. Keep `data/` private and persistent for tokens, publication
+history, pending photo and pause markers. Preview goes to `out/preview.jpg`.
+Root on the host can access these files.
+
+1. Register an app in the [WHOOP developer dashboard](https://developer.whoop.com/).
+   Enable `read:cycles`, `read:recovery` and offline access. Set the client ID,
+   secret and exact registered [OAuth redirect URI](https://developer.whoop.com/docs/developing/oauth/)
+   in `.env`. Use an HTTPS page you control, without query logging, analytics or
+   third-party assets. WHOOP acceptance of localhost redirects is unconfirmed.
+2. Create a dedicated bot in @BotFather, enable Business Mode, set `TG_BOT_TOKEN`
+   and your numeric `TG_OWNER_USER_ID`. Restrict accessible chats in Telegram and
+   grant only profile photo editing (`can_edit_profile_photo`). Avoid webhooks
+   and other pollers. Discovery can acknowledge earlier bot events.
+3. The process environment overrides file values. To use `WHOOP_CLIENT_ID_FILE`,
+   `WHOOP_CLIENT_SECRET_FILE` or `TG_BOT_TOKEN_FILE`, remove the matching direct
+   key entirely and mount the secret file read-only in Compose at that path.
+   Recreate after edits with `docker compose up -d --force-recreate`.
+
+### Authorize and activate
+
+```sh
+docker compose up -d --build
+docker compose exec app python main.py auth
+docker compose exec app python main.py connect
+docker compose exec app python main.py status
+docker compose exec app python main.py preview
+```
+
+Open the auth link privately and paste the entire final browser URL at the
+hidden prompt. Keep this URL secret.
+During `connect`, link the bot in Telegram Business. Retry if the event was missed,
+or set `TG_BUSINESS_CONNECTION_ID`, recreate and run `connect` again. Each
+connection attempt pauses publication. Only `status` prints live metrics.
+Inspect the preview and current profile before allowing a live update.
+
+```sh
+docker compose exec app python main.py resume
+```
+
+Type `RESUME` to publish immediately. First activation adds a photo. On the test
+profile use `docker compose exec app python main.py run --force` and verify that
+the previous HP disappears, the older gallery stays intact and the bot sees the
+main photo consistently. Change the test photo manually and confirm the next
+forced run pauses without removing it. Leave automation off if any check fails.
+
+### Scheduling and recovery
+
+The worker checks immediately and every 15 minutes, skipping missed ticks.
+Dynamic HP rounds `Recovery × (1 − weight × min(1, Strain / max)^exponent)`
+within the configured bounds. Missing current-cycle scores skip a pass.
+Use `HP_MODE=recovery` for Recovery alone. By default both 60 minutes and a
+5-point change since publication are required. A new scored cycle or `run --force`
+bypasses both checks. Use `run` for a normal pass. Concurrent commands fail
+fast while the state lock is held.
+
+Stop with `docker compose stop`. Starting again preserves state. Repeat `auth`
+for revoked WHOOP access and `connect` for Telegram permission or binding changes.
+For a known previous HP the worker removes it before uploading, so an older photo
+or empty profile may remain visible after a failure. Check `status`, the gallery
+and permissions, and wait out rate limits. Shutdown interrupts retry waits.
+Inspect `data/pending.jpg` privately before confirming `resume` for an interrupted
+publication. Recovery uses the saved JPEG and HP even if WHOOP is offline.
+It never repeats removal. A matching new photo can complete the journal without
+another upload. If the original upload was uncertain and the baseline still
+matches, confirming authorizes another upload, with a risk of duplicates.
+
+A conflicting photo, damaged journal or changed binding keeps the worker paused.
+If the conflict persists and you want to abandon the interrupted operation, run
+`docker compose down`, archive the **entire** private `data/` outside the
+checkout and create an empty `data/` with mode 0700. Respect existing rate
+limits before starting fresh. Repeat setup and inspect the gallery before first
+activation. This leaves the old photos untouched. Never edit individual journal
+files. The manual script uses independent history.
 
 ## Safety - read this before publishing, not after
 

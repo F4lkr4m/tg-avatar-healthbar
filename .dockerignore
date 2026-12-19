@@ -1,0 +1,9 @@
+**
+!requirements-app.txt
+!main.py
+!health/
+health/**
+!health/*.py
+!scripts/
+scripts/**
+!scripts/render.py
